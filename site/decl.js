@@ -15,6 +15,12 @@
   let history = [];
   let message = '';
   let dirty = false;
+  let trace = null; // les ventes des comptes pour le mois déclaré
+  async function refreshTrace() {
+    const p = data.month.period;
+    try { trace = { period: p, ...(await Books.totals(p)) }; } catch { trace = null; }
+    summary();
+  }
 
   const regime = () => data.company.regime || Tax.regimeOf(data.company.annual);
   const flat = () => Boolean(Tax.ACTIVITIES[regime()]);
@@ -70,7 +76,7 @@
   function salesStep() {
     const m = data.month;
     const period = text(m, 'period', 'Mois déclaré', { type: 'month' });
-    period.querySelector('input').addEventListener('change', () => { carryCredit(); render(); });
+    period.querySelector('input').addEventListener('change', () => { carryCredit(); render(); refreshTrace(); });
     const fromBooks = button('Reprendre les montants de mes comptes', 'link', async () => {
       try {
         const t = await Books.totals(m.period);
@@ -142,6 +148,7 @@
     step = to;
     message = '';
     render();
+    refreshTrace();
     $('steps').scrollIntoView({ block: 'nearest' });
   }
 
@@ -169,8 +176,27 @@
     const extra = [];
     if (r.creditForward) extra.push(el('p', { class: 'sub' }, `Crédit de TVA à reporter : ${xof(r.creditForward)}`));
     if (data.employees.length) extra.push(el('p', { class: 'sub' }, `Salaires nets à verser : ${xof(r.netSalaries)}`));
+    if (!flat()) extra.push(...justification());
     $('decl-lines').replaceChildren(...block('DGI', r.dgi, r.totalDgi), ...block('Cotisations sociales', r.social, r.totalSocial), ...extra);
   }
+
+  // La TVA collectée déclarée, rattachée aux ventes qui la justifient (imprimée avec le récapitulatif).
+  function justification() {
+    const declared = data.month.collected;
+    const found = trace && trace.period === data.month.period ? trace : null;
+    const lines = found ? found.lines : [];
+    const traced = lines.reduce((a, l) => a + l.vat, 0);
+    if (!declared && !traced) return [];
+    const gap = declared - traced;
+    const out = [el('h3', {}, `TVA collectée : ${xof(declared)}`),
+      el('p', { class: gap ? 'warn' : 'sub' }, gap === 0 ? `Justifiée par ${lines.length} vente(s) de vos comptes.`
+        : gap > 0 ? `${xof(gap)} ne sont justifiés par aucune vente enregistrée.` : `Vos ventes portent ${xof(-gap)} de TVA de plus que le montant déclaré.`)];
+    if (found && found.vatByRate.length) out.push(el('dl', {}, ...found.vatByRate.map((r) => el('div', {}, el('dt', {}, `${r.rate} % sur ${xof(r.base)} HT`), el('dd', {}, xof(r.vat))))));
+    if (lines.length) out.push(el('details', {}, el('summary', {}, 'Détail vente par vente'), el('dl', {}, ...lines.map((l) =>
+      el('div', {}, el('dt', {}, [l.number ? `N° ${l.number}` : 'non enregistrée', `${l.day.slice(8)}/${l.day.slice(5, 7)}`, l.reference, l.party, l.label].filter(Boolean).join(', ')), el('dd', {}, xof(l.vat)))))));
+    return out;
+  }
+  window.addEventListener('beforeprint', () => { for (const d of $('declaration').querySelectorAll('details')) d.open = true; });
 
   // --- Enregistrement et reprise ------------------------------------------------
   function carryCredit() {
@@ -208,6 +234,7 @@
       await call('/api/v1/company', 'PUT', { name: c.name, ncc: c.ncc.trim(), rccm: c.rccm, naf: c.naf, annual_turnover: c.annual, regime: c.regime || null, activity: activity(), employees: people() });
       await call(`/api/v1/declarations/${m.period}`, 'PUT', { activity: activity(), turnover: flat() ? m.turnover : 0, vat_collected: flat() ? 0 : m.collected, vat_deductible: flat() ? 0 : m.deductible, vat_credit: flat() ? 0 : m.credit, employees: people(), filed: m.filed });
       history = (await call('/api/v1/declarations')).items;
+      await refreshTrace();
       dirty = false;
       message = '';
       render();
@@ -234,6 +261,17 @@
     $('peek').hidden = name !== 'calc';
   }
   for (const key of Object.keys(SCREENS)) $(`mode-${key}`).addEventListener('click', () => mode(key));
+  // Les employés saisis sur l'onglet Salaire du calculateur arrivent ici et remplacent ceux de la déclaration.
+  document.addEventListener('dani:staff', (ev) => {
+    if (!ev.detail.length) return;
+    data.employees = ev.detail.map((e) => ({ ...e, parts: String(e.parts) }));
+    dirty = true;
+    step = data.company.annual ? 2 : 0;
+    message = step ? '' : `${data.employees.length} employé(s) ajouté(s). Décrivez d’abord l’entreprise.`;
+    mode('decl');
+    render();
+    $('steps').scrollIntoView({ block: 'nearest' });
+  });
   $('decl-form').addEventListener('submit', (e) => { e.preventDefault(); if (step < 3) go(step + 1); });
   // Se déconnecter efface les données de l'entreprise de l'écran (appareil partagé).
   document.addEventListener('dani:logout', () => { data = blank(); history = []; step = 0; message = ''; dirty = false; render(); });

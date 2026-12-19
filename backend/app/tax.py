@@ -158,9 +158,17 @@ VAT_RATES_PCT = (0, 9, 12, 18)
 def books(entries: list[dict]) -> dict:
     """Recettes, achats et dépenses d'une période. Montants TTC ; la TVA est celle contenue dans le montant."""
     out = {"sales": 0, "purchases": 0, "expenses": 0, "vat_collected": 0, "vat_deductible": 0}
+    by_rate: dict[int, list[int]] = {}
     for e in entries:
+        if e.get("cancelled"):
+            continue
         vat = _r(e["amount"] * e["vat_rate"] / (100 + e["vat_rate"]))
         out[{"sale": "sales", "purchase": "purchases", "expense": "expenses"}[e["kind"]]] += e["amount"]
         out["vat_collected" if e["kind"] == "sale" else "vat_deductible"] += vat
+        if e["kind"] == "sale" and e["vat_rate"]:
+            line = by_rate.setdefault(e["vat_rate"], [0, 0])
+            line[0] += e["amount"] - vat
+            line[1] += vat
     out["balance"] = out["sales"] - out["purchases"] - out["expenses"]
+    out["vat_by_rate"] = [{"rate": rate, "base": base, "vat": vat} for rate, (base, vat) in sorted(by_rate.items(), reverse=True)]
     return out

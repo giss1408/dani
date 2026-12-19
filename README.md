@@ -46,6 +46,11 @@ Chaque achat ou dépense peut porter la photo du reçu (JPEG réduit sur l'appar
 Utilisable sans compte (en mémoire) ; connecté, chaque écriture est enregistrée, chiffrée sauf sa date. 20 000 écritures au plus par compte.
 C'est un suivi de caisse, **pas une comptabilité SYSCOHADA**.
 
+**Traçabilité de la TVA.** Le serveur numérote chaque écriture et date son enregistrement. Une écriture enregistrée ne se modifie pas
+et ne se supprime pas : elle s'annule et reste au journal (seul l'effacement de toutes les données l'enlève). Chaque déclaration
+RSI/RNI fige la liste des ventes justifiant la TVA collectée et l'écart avec le montant saisi. Ce n'est pas la facture normalisée
+électronique (FNE) de la DGI.
+
 ## Sécurité
 
 - Toutes les routes `/v1/*` exigent un jeton EdDSA valide (issuer, audience, expiration), app `taxpayer`, sans changement de mot de passe en attente.

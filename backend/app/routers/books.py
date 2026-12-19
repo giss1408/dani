@@ -3,13 +3,13 @@ This is a cash book, not SYSCOHADA accounting."""
 
 import json
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from regisse_kit.sso import Principal
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import security, tax
@@ -34,6 +34,8 @@ class EntryIn(BaseModel):
     label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     amount: int = Field(gt=0, le=tax.MAX_AMOUNT)
     vat_rate: Literal[0, 9, 12, 18] = 0
+    reference: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = ""  # invoice or receipt number
+    party: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""  # client or supplier
 
 
 class BatchIn(BaseModel):
@@ -43,16 +45,34 @@ class BatchIn(BaseModel):
 
 
 def _view(row: Entry) -> dict:
-    return {"id": str(row.id), "day": row.day.isoformat(), **json.loads(security.decrypt(row.data_enc))}
+    return {"id": str(row.id), "number": row.seq, "day": row.day.isoformat(), "created_at": row.created_at.isoformat(),
+            "cancelled": row.cancelled_at is not None, "reference": "", "party": "", **json.loads(security.decrypt(row.data_enc))}
+
+
+async def month_entries(db: AsyncSession, uid: uuid.UUID, period: str) -> list[dict]:
+    y, m = int(period[:4]), int(period[5:])
+    start, end = date(y, m, 1), date(y + m // 12, m % 12 + 1, 1)
+    rows = (await db.scalars(select(Entry).where(Entry.user_id == uid, Entry.day >= start, Entry.day < end).order_by(Entry.day, Entry.seq))).all()
+    return [_view(r) for r in rows]
+
+
+def vat_trace(entries: list[dict], declared: int) -> dict:
+    """The sales behind a declared VAT figure, frozen with the declaration, and what they do not explain."""
+    lines = []
+    for e in entries:
+        if e["kind"] == "sale" and e["vat_rate"] and not e["cancelled"]:
+            vat = tax.books([e])["vat_collected"]
+            lines.append({k: e[k] for k in ("number", "day", "reference", "party", "label", "vat_rate")} | {"base": e["amount"] - vat, "vat": vat})
+    traced = sum(x["vat"] for x in lines)
+    return {"lines": lines, "traced": traced, "declared": declared, "difference": declared - traced}
 
 
 @router.get("")
 async def month(period: str = Query(pattern=r"^20\d{2}-(0[1-9]|1[0-2])$"), p: Principal = Depends(current_principal), db: AsyncSession = Depends(get_session)) -> dict:
-    y, m = int(period[:4]), int(period[5:])
-    start, end = date(y, m, 1), date(y + m // 12, m % 12 + 1, 1)
-    rows = (await db.scalars(select(Entry).where(Entry.user_id == _uid(p), Entry.day >= start, Entry.day < end).order_by(Entry.day))).all()
-    with_photo = set((await db.scalars(select(Receipt.entry_id).where(Receipt.user_id == _uid(p), Receipt.entry_id.in_([r.id for r in rows])))).all())
-    items = [{**_view(r), "receipt": r.id in with_photo} for r in rows]
+    uid = _uid(p)
+    items = await month_entries(db, uid, period)
+    with_photo = set((await db.scalars(select(Receipt.entry_id).where(Receipt.user_id == uid, Receipt.entry_id.in_([uuid.UUID(e["id"]) for e in items])))).all())
+    items = [{**e, "receipt": uuid.UUID(e["id"]) in with_photo} for e in items]
     return {"entries": items, "totals": tax.books(items)}
 
 
@@ -62,20 +82,27 @@ async def save(body: BatchIn, p: Principal = Depends(current_principal), db: Asy
     count = await db.scalar(select(func.count()).select_from(Entry).where(Entry.user_id == uid))
     if count + len(body.entries) > MAX_PER_PERSON:
         raise DomainError("too_many_entries")
+    number = await db.scalar(select(func.coalesce(func.max(Entry.seq), 0)).where(Entry.user_id == uid))
     for e in {x.id: x for x in body.entries}.values():
-        row = await db.get(Entry, (uid, e.id)) or Entry(user_id=uid, id=e.id)
-        row.day = e.day
-        row.data_enc = security.encrypt(json.dumps(e.model_dump(exclude={"id", "day"}), separators=(",", ":")))
-        db.add(row)
+        content = e.model_dump(exclude={"id", "day"})
+        row = await db.get(Entry, (uid, e.id))
+        if row is not None:  # sending the same line again is harmless; changing a recorded line is refused
+            if row.day != e.day or json.loads(security.decrypt(row.data_enc)) != content:
+                raise DomainError("entry_locked")
+            continue
+        number += 1
+        db.add(Entry(user_id=uid, id=e.id, day=e.day, seq=number, data_enc=security.encrypt(json.dumps(content, separators=(",", ":")))))
     await db.commit()
     return {"saved": len(body.entries)}
 
 
 @router.delete("/{entry_id}", status_code=204)
-async def remove(entry_id: uuid.UUID, p: Principal = Depends(current_principal), db: AsyncSession = Depends(get_session)) -> Response:
-    await db.execute(delete(Receipt).where(Receipt.user_id == _uid(p), Receipt.entry_id == entry_id))
-    await db.execute(delete(Entry).where(Entry.user_id == _uid(p), Entry.id == entry_id))
-    await db.commit()
+async def cancel(entry_id: uuid.UUID, p: Principal = Depends(current_principal), db: AsyncSession = Depends(get_session)) -> Response:
+    """A recorded line is cancelled, not removed: it stays in the journal, with its number and receipt, and no longer counts."""
+    row = await db.get(Entry, (_uid(p), entry_id))
+    if row is not None and row.cancelled_at is None:
+        row.cancelled_at = datetime.now(UTC)
+        await db.commit()
     return Response(status_code=204)
 
 
@@ -98,7 +125,10 @@ async def attach(entry_id: uuid.UUID, request: Request, p: Principal = Depends(c
         raise DomainError("entry_not_found")
     data = await _photo_body(request)
     row = await db.get(Receipt, (uid, entry_id))
-    if row is None:
+    if row is not None:
+        if security.decrypt_bytes(row.data_enc) != data:
+            raise DomainError("entry_locked")
+    else:
         if await db.scalar(select(func.count()).select_from(Receipt).where(Receipt.user_id == uid)) >= MAX_RECEIPTS:
             raise DomainError("too_many_receipts")
         row = Receipt(user_id=uid, entry_id=entry_id)

@@ -140,7 +140,11 @@ async def save_declaration(period: Period, body: DeclarationIn, p: Principal = D
     except ValueError:
         raise DomainError("activity_required") from None
     row = await db.get(Declaration, (uid, period)) or Declaration(user_id=uid, period=period)
+    from app.routers.books import month_entries, vat_trace  # books imports this module
+
     data = {"period": period, "entry": entry, "result": result}
+    if regime not in tax.ACTIVITY_RATES:  # VAT regimes: keep the sales that justify the figure, as they were on that day
+        data["vat_trace"] = vat_trace(await month_entries(db, uid, period), body.vat_collected)
     row.data_enc, row.updated_at = _seal(data), datetime.now(UTC)
     db.add(row)
     await db.commit()

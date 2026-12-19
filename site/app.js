@@ -21,9 +21,9 @@ const short = (n) => (n >= 1e9 ? `${num(n / 1e9)} Md` : `${num(n / 1e6)} M`);
 // Valeurs d'exemple : un résultat est visible dès l'arrivée.
 const state = {
   company: { ca: 45000000, activity: 'general', profit: 8000000, isRate: '0.25' },
-  payroll: { gross: 450000, bonus: 0, benefit: 0, transport: 30000, city: 'abidjan', parts: '2' },
+  payroll: { current: 0, people: [{ name: 'Employé 1', gross: 450000, bonus: 0, benefit: 0, transport: 30000, city: 'abidjan', parts: '2' }] },
   vat: { collected: 1800000, deductible: 650000 },
-  property: { kind: 'bati', zone: 'abidjan_centre', area: 120, locationRate: 2500, buildCoef: 1, yearBuilt: 2015, occupied: true, landValue: 5000000 },
+  property: { current: 0, items: [{ name: 'Bien 1', kind: 'bati', zone: 'abidjan_centre', area: 120, locationRate: 2500, buildCoef: 1, yearBuilt: 2015, occupied: true, landValue: 5000000 }] },
   deadlines: {},
 };
 const edited = new Set();
@@ -32,10 +32,13 @@ let tab = 'company';
 const TABS = [['company', 'Entreprise'], ['payroll', 'Salaire'], ['vat', 'TVA'], ['property', 'Foncier'], ['deadlines', 'Échéances']];
 
 // --- Champs ----------------------------------------------------------------
+// Les champs modifient l'employé ou le bien choisi, sinon l'onglet lui-même.
+const target = () => (tab === 'payroll' ? state.payroll.people[state.payroll.current] : tab === 'property' ? state.property.items[state.property.current] : state[tab]);
+const slip = (e) => Tax.payroll(e.gross ?? 0, e.bonus ?? 0, e.benefit ?? 0, e.transport ?? 0, e.city, Number(e.parts));
 function changed() { edited.add(tab); update(); }
 
 function money(key, label, { big = false, unit = 'FCFA' } = {}) {
-  const s = state[tab];
+  const s = target();
   const input = el('input', { name: key, inputmode: 'numeric', autocomplete: 'off', maxlength: 22, value: s[key] == null ? '' : num(s[key]) });
   input.addEventListener('input', () => {
     // groupe les milliers pendant la saisie sans déplacer le curseur
@@ -51,7 +54,7 @@ function money(key, label, { big = false, unit = 'FCFA' } = {}) {
   return el('label', { class: big ? 'field big' : 'field' }, label, el('span', { class: 'affix' }, input, el('span', {}, unit)));
 }
 function plain(key, label, unit) {
-  const s = state[tab];
+  const s = target();
   const input = el('input', { name: key, inputmode: 'decimal', autocomplete: 'off', maxlength: 10, value: s[key] ?? '' });
   input.addEventListener('input', () => {
     const v = input.value.trim().replace(',', '.');
@@ -61,13 +64,13 @@ function plain(key, label, unit) {
   return el('label', { class: 'field' }, label, unit ? el('span', { class: 'affix' }, input, el('span', {}, unit)) : input);
 }
 function choice(key, label, options, rebuild = false) {
-  const s = state[tab];
+  const s = target();
   const sel = el('select', { name: key }, ...options.map(([v, l]) => el('option', { value: v, selected: String(s[key]) === v }, l)));
   sel.addEventListener('change', () => { s[key] = sel.value; if (rebuild) buildForm(); changed(); });
   return el('label', { class: 'field' }, label, sel);
 }
 function toggle(key, label) {
-  const s = state[tab];
+  const s = target();
   const box = el('input', { type: 'checkbox', name: key, checked: s[key] });
   box.addEventListener('change', () => { s[key] = box.checked; changed(); });
   return el('label', { class: 'check' }, box, label);
@@ -98,6 +101,108 @@ function companyExtras(box) {
   }
 }
 
+// --- Salaire : plusieurs employés --------------------------------------------
+function payrollFields() {
+  const p = state.payroll;
+  const person = p.people[p.current];
+  const select = (i) => { p.current = i; buildForm(); update(); };
+  const list = el('ul', { class: 'staff', id: 'staff', 'aria-label': 'Employés' }, ...p.people.map((e, i) => {
+    const b = el('button', { type: 'button', 'aria-pressed': String(i === p.current) }, el('span', {}, e.name || `Employé ${i + 1}`), el('strong', {}, ''));
+    b.addEventListener('click', () => select(i));
+    return el('li', {}, b);
+  }));
+  const add = el('button', { type: 'button', class: 'chip' }, '+ Ajouter un employé');
+  add.addEventListener('click', () => {
+    if (p.people.length >= 100) return;
+    p.people.push({ name: `Employé ${p.people.length + 1}`, gross: null, bonus: 0, benefit: 0, transport: 0, city: person.city, parts: '1' });
+    edited.add('payroll');
+    select(p.people.length - 1);
+    $('calc-form').elements.gross.focus();
+  });
+  const name = el('input', { name: 'person', maxlength: 80, autocomplete: 'off', value: person.name });
+  name.addEventListener('input', () => { person.name = name.value; changed(); });
+  const remove = el('button', { type: 'button', class: 'link danger' }, 'Retirer cet employé');
+  remove.addEventListener('click', () => { p.people.splice(p.current, 1); edited.add('payroll'); select(Math.max(0, p.current - 1)); });
+  const send = el('button', { type: 'button', class: 'primary' }, 'Utiliser dans ma déclaration du mois');
+  send.addEventListener('click', () => document.dispatchEvent(new CustomEvent('dani:staff', {
+    detail: p.people.filter((e) => e.gross).map((e, i) => ({ ...e, name: e.name.trim() || `Employé ${i + 1}`, bonus: e.bonus ?? 0, benefit: e.benefit ?? 0, transport: e.transport ?? 0 })),
+  })));
+  return [list, el('div', { class: 'chips' }, add), el('label', { class: 'field' }, 'Nom', name),
+    money('gross', 'Salaire brut mensuel', { big: true }), row(money('bonus', 'Primes'), money('benefit', 'Avantages en nature')),
+    row(money('transport', 'Indemnité de transport'), choice('city', 'Ville', [['abidjan', 'Abidjan'], ['bouake', 'Bouaké'], ['autres', 'Autre ville']])),
+    choice('parts', 'Parts de quotient familial', ['1', '1.5', '2', '2.5', '3', '3.5', '4', '4.5', '5'].map((v) => [v, v.replace('.', ',')])),
+    ...(p.people.length > 1 ? [remove] : []), send];
+}
+
+// --- Foncier : plusieurs biens ------------------------------------------------
+const assess = (b) => Tax.property({ ...b, year: new Date().getFullYear() });
+const needed = (b) => (b.kind === 'bati' ? [b.area, b.locationRate, b.buildCoef] : [b.area, b.landValue]);
+const complete = (b) => needed(b).every((v) => v != null && !Number.isNaN(v)) && !Number.isNaN(b.yearBuilt);
+function propertyFields() {
+  const p = state.property;
+  const item = p.items[p.current];
+  const select = (i) => { p.current = i; buildForm(); update(); };
+  const list = el('ul', { class: 'staff', id: 'goods', 'aria-label': 'Vos biens' }, ...p.items.map((b, i) => {
+    const btn = el('button', { type: 'button', 'aria-pressed': String(i === p.current) }, el('span', {}, b.name || `Bien ${i + 1}`), el('strong', {}, ''));
+    btn.addEventListener('click', () => select(i));
+    return el('li', {}, btn);
+  }));
+  const add = el('button', { type: 'button', class: 'chip' }, '+ Ajouter un bien');
+  add.addEventListener('click', () => {
+    if (p.items.length >= 100) return;
+    p.items.push({ name: `Bien ${p.items.length + 1}`, kind: item.kind, zone: item.zone, area: null, locationRate: item.locationRate, buildCoef: 1, yearBuilt: null, occupied: false, landValue: item.landValue });
+    edited.add('property');
+    select(p.items.length - 1);
+    $('calc-form').elements.area.focus();
+  });
+  const name = el('input', { name: 'good', maxlength: 80, autocomplete: 'off', value: item.name, placeholder: 'Villa Cocody, terrain Bingerville…' });
+  name.addEventListener('input', () => { item.name = name.value; changed(); });
+  const remove = el('button', { type: 'button', class: 'link danger' }, 'Retirer ce bien');
+  remove.addEventListener('click', () => { p.items.splice(p.current, 1); edited.add('property'); select(Math.max(0, p.current - 1)); });
+  const built = item.kind === 'bati';
+  const zones = built
+    ? [['abidjan_centre', 'Abidjan centre (Cocody, Plateau)'], ['abidjan_ext', 'Abidjan périphérie (Yopougon, Abobo)'], ['province', 'Province']]
+    : [['abidjan', 'Abidjan'], ['province', 'Province']];
+  if (!zones.some((z) => z[0] === item.zone)) item.zone = zones[0][0];
+  const fields = built
+    ? [row(plain('area', 'Surface', 'm²'), money('locationRate', 'Valeur locative par m²')), row(plain('buildCoef', 'Coefficient de construction'), plain('yearBuilt', 'Année d’achèvement')),
+      toggle('occupied', 'Occupé par son propriétaire'), hint('Neuf : exonéré de foncier bâti 5 ans. Les taux réels dépendent de la commune.')]
+    : [plain('area', 'Surface', 'm²'), money('landValue', 'Valeur foncière par hectare')];
+  return [list, el('div', { class: 'chips' }, add), el('label', { class: 'field' }, 'Nom du bien', name),
+    row(choice('kind', 'Nature du bien', [['bati', 'Bâti'], ['non_bati', 'Terrain nu']], true), choice('zone', 'Zone', zones)), ...fields, ...(p.items.length > 1 ? [remove] : [])];
+}
+
+// --- TVA : reprendre les ventes et achats des comptes --------------------------
+function vatFields() {
+  const month = el('input', { type: 'month', name: 'vatMonth', value: state.vat.month ?? new Date().toISOString().slice(0, 7) });
+  const use = el('button', { type: 'button', class: 'primary' }, 'Utiliser mes ventes du mois');
+  const note = el('p', { class: 'hint', role: 'status' }, state.vat.message ?? '');
+  month.addEventListener('change', () => { state.vat.month = month.value; });
+  use.addEventListener('click', async () => {
+    const p = month.value;
+    try {
+      const t = await Books.totals(p);
+      if (!t.count) state.vat.message = 'Aucune écriture pour ce mois. Ajoutez vos ventes dans « Mes comptes ».';
+      else {
+        Object.assign(state.vat, { month: p, collected: t.vatCollected, deductible: t.vatDeductible, message: `${t.lines.length} vente(s) avec TVA reprises de vos comptes.`,
+          trace: { month: p, lines: t.lines, collected: t.vatCollected } });
+        edited.add('vat');
+      }
+    } catch { state.vat.message = 'Impossible de lire vos comptes pour le moment.'; }
+    buildForm();
+    update();
+  });
+  return [el('label', { class: 'field' }, 'Mois', month), use, note];
+}
+// Les ventes derrière le montant affiché, et ce qu'elles n'expliquent pas.
+function vatProof() {
+  const { trace, collected } = state.vat;
+  if (!trace) return [];
+  const gap = (collected ?? 0) - trace.collected;
+  return [...(gap ? [['Écart non justifié par vos ventes', gap]] : []),
+    ...trace.lines.map((l) => [[l.number ? `N° ${l.number}` : 'Non enregistrée', `${l.day.slice(8)}/${l.day.slice(5, 7)}`, l.reference, l.party, l.label].filter(Boolean).join(', '), l.vat])];
+}
+
 function buildForm() {
   const form = $('calc-form');
   form.replaceChildren();
@@ -111,23 +216,12 @@ function buildForm() {
       }));
     form.append(money('ca', 'Chiffre d’affaires annuel TTC', { big: true }), chips, ruler(), el('div', { id: 'extras' }));
   } else if (tab === 'payroll') {
-    form.append(money('gross', 'Salaire brut mensuel', { big: true }), row(money('bonus', 'Primes'), money('benefit', 'Avantages en nature')),
-      row(money('transport', 'Indemnité de transport'), choice('city', 'Ville', [['abidjan', 'Abidjan'], ['bouake', 'Bouaké'], ['autres', 'Autre ville']])),
-      choice('parts', 'Parts de quotient familial', ['1', '1.5', '2', '2.5', '3', '3.5', '4', '4.5', '5'].map((v) => [v, v.replace('.', ',')])));
+    form.append(...payrollFields());
   } else if (tab === 'vat') {
     form.append(money('collected', 'TVA collectée sur vos ventes', { big: true }), money('deductible', 'TVA déductible sur vos achats', { big: true }),
-      hint('Taux : 18 % normal, 12 % produits transformés localement, 9 % réduit.'));
+      hint('Taux : 18 % normal, 12 % produits transformés localement, 9 % réduit.'), ...vatFields());
   } else if (tab === 'property') {
-    const built = state.property.kind === 'bati';
-    const zones = built
-      ? [['abidjan_centre', 'Abidjan centre (Cocody, Plateau)'], ['abidjan_ext', 'Abidjan périphérie (Yopougon, Abobo)'], ['province', 'Province']]
-      : [['abidjan', 'Abidjan'], ['province', 'Province']];
-    if (!zones.some((z) => z[0] === state.property.zone)) state.property.zone = zones[0][0];
-    form.append(row(choice('kind', 'Nature du bien', [['bati', 'Bâti'], ['non_bati', 'Terrain nu']], true), choice('zone', 'Zone', zones)));
-    if (built) form.append(row(plain('area', 'Surface', 'm²'), money('locationRate', 'Valeur locative par m²')),
-      row(plain('buildCoef', 'Coefficient de construction'), plain('yearBuilt', 'Année d’achèvement')), toggle('occupied', 'Occupé par son propriétaire'),
-      hint('Neuf : exonéré de foncier bâti 5 ans. Les taux réels dépendent de la commune.'));
-    else form.append(plain('area', 'Surface', 'm²'), money('landValue', 'Valeur foncière par hectare'));
+    form.append(...propertyFields());
   } else {
     form.append(el('h3', {}, 'Vos prochaines dates'), hint('Calculées à partir d’aujourd’hui. Mettez-les dans votre agenda : un retard coûte des pénalités.'));
   }
@@ -143,22 +237,31 @@ function compute() {
       lines: [['Régime', `${r.regime} — ${Tax.REGIMES[r.regime].label}`], ...r.lines] };
   }
   if (tab === 'payroll') {
-    if (!s.gross) return { empty: 'Saisissez le salaire brut.' };
-    const p = Tax.payroll(s.gross, s.bonus ?? 0, s.benefit ?? 0, s.transport ?? 0, s.city, Number(s.parts));
-    return { label: 'Net à payer au salarié', total: p.net, sub: `Coût total employeur : ${xof(p.employerCost)}`,
-      lines: [['Base imposable', p.taxable], ['ITS avant réduction', p.itsGross], ['Réduction charges de famille', -p.ricf], ['ITS retenu', p.its], ['CNPS salarié', p.cnpsEmployee], ['CMU salarié', p.cmuEmployee], ['Charges patronales', p.cnpsEmployer + p.cmuEmployer]] };
+    const paid = s.people.filter((e) => e.gross).map((e) => ({ e, p: slip(e) }));
+    if (!paid.length) return { empty: 'Saisissez le salaire brut.' };
+    if (s.people.length === 1) {
+      const { p } = paid[0];
+      return { label: 'Net à payer au salarié', total: p.net, sub: `Coût total employeur : ${xof(p.employerCost)}`,
+        lines: [['Base imposable', p.taxable], ['ITS avant réduction', p.itsGross], ['Réduction charges de famille', -p.ricf], ['ITS retenu', p.its], ['CNPS salarié', p.cnpsEmployee], ['CMU salarié', p.cmuEmployee], ['Charges patronales', p.cnpsEmployer + p.cmuEmployer]] };
+    }
+    const sum = (f) => paid.reduce((a, x) => a + f(x.p), 0);
+    return { label: `Net à payer, ${paid.length} employé${paid.length > 1 ? 's' : ''}`, total: sum((p) => p.net), sub: `Coût total employeur : ${xof(sum((p) => p.employerCost))}`,
+      lines: [['ITS à reverser', sum((p) => p.its)], ['CNPS (salariale et patronale)', sum((p) => p.cnpsEmployee + p.cnpsEmployer)], ['CMU (salariale et patronale)', sum((p) => p.cmuEmployee + p.cmuEmployer)],
+        ...paid.map(({ e, p }) => [`Net ${e.name || 'sans nom'}`, p.net])] };
   }
   if (tab === 'vat') {
     const v = Tax.vat(s.collected ?? 0, s.deductible ?? 0);
     return { label: v.credit ? 'Crédit de TVA' : 'TVA à payer', total: v.credit || v.toPay, sub: 'Déclaration le 15 du mois suivant',
-      lines: [['TVA collectée', s.collected ?? 0], ['TVA déductible', -(s.deductible ?? 0)]] };
+      lines: [['TVA collectée', s.collected ?? 0], ['TVA déductible', 0 - (s.deductible ?? 0)], ...vatProof()] };
   }
   if (tab === 'property') {
-    const used = s.kind === 'bati' ? [s.area, s.locationRate, s.buildCoef] : [s.area, s.landValue];
-    if ([s.area, s.buildCoef, s.yearBuilt].some(Number.isNaN)) return { error: 'Utilisez uniquement des chiffres.' };
-    if (used.some((v) => v == null)) return { empty: 'Complétez la surface et les valeurs.' };
-    const r = Tax.property({ ...s, year: new Date().getFullYear() });
-    return { label: 'Impôt foncier annuel', total: r.total, sub: 'Payable avant le 31 mars', lines: r.lines };
+    if (s.items.some((b) => needed(b).some(Number.isNaN) || Number.isNaN(b.yearBuilt))) return { error: 'Utilisez uniquement des chiffres.' };
+    const done = s.items.filter(complete).map((b) => ({ b, r: assess(b) }));
+    if (!done.length) return { empty: 'Complétez la surface et les valeurs.' };
+    if (s.items.length === 1) return { label: 'Impôt foncier annuel', total: done[0].r.total, sub: 'Payable avant le 31 mars', lines: done[0].r.lines };
+    return { label: `Impôt foncier annuel, ${done.length} bien${done.length > 1 ? 's' : ''}`, total: done.reduce((a, x) => a + x.r.total, 0),
+      sub: done.length < s.items.length ? 'Certains biens sont encore à remplir.' : 'Payable avant le 31 mars',
+      lines: done.map(({ b, r }) => [b.name || 'Bien sans nom', r.total]) };
   }
   const d = Tax.deadlines();
   return { label: 'Prochaine échéance', text: day(d[0][1]), sub: d[0][0], lines: d.map(([n, date]) => [n, day(date)]) };
@@ -173,6 +276,21 @@ function update() {
       li.classList.toggle('on', on);
       if (on) li.setAttribute('aria-current', 'true'); else li.removeAttribute('aria-current');
     }
+  }
+  if (tab === 'payroll') {
+    // met à jour la liste sans reconstruire le formulaire (le curseur reste en place)
+    [...$('staff').querySelectorAll('button')].forEach((b, i) => {
+      const e = state.payroll.people[i];
+      b.firstChild.textContent = e.name || `Employé ${i + 1}`;
+      b.lastChild.textContent = e.gross ? xof(slip(e).net) : 'à remplir';
+    });
+  }
+  if (tab === 'property') {
+    [...$('goods').querySelectorAll('button')].forEach((btn, i) => {
+      const b = state.property.items[i];
+      btn.firstChild.textContent = b.name || `Bien ${i + 1}`;
+      btn.lastChild.textContent = complete(b) ? xof(assess(b).total) : 'à remplir';
+    });
   }
   const r = compute();
   const amount = r.total !== undefined ? xof(r.total) : r.text ?? '';
@@ -208,4 +326,5 @@ $('print').addEventListener('click', () => window.print());
 // Sur mobile, le total reste visible tant que l'avis est hors de l'écran.
 new IntersectionObserver(([e]) => $('peek').classList.toggle('gone', e.isIntersecting || $('calculator').hidden)).observe($('total'));
 
+for (const event of ['dani:logout', 'dani:erased']) document.addEventListener(event, () => { delete state.vat.trace; delete state.vat.message; });
 open_('company');

@@ -105,12 +105,20 @@ const Tax = (() => {
   // Recettes, achats, dépenses (miroir de tax.books). Montants TTC.
   function books(entries) {
     const out = { sales: 0, purchases: 0, expenses: 0, vatCollected: 0, vatDeductible: 0 };
+    const byRate = {};
     for (const e of entries) {
+      if (e.cancelled) continue;
       const vat = r((e.amount * e.vatRate) / (100 + e.vatRate));
       out[{ sale: 'sales', purchase: 'purchases', expense: 'expenses' }[e.kind]] += e.amount;
       out[e.kind === 'sale' ? 'vatCollected' : 'vatDeductible'] += vat;
+      if (e.kind === 'sale' && e.vatRate) {
+        byRate[e.vatRate] ??= { rate: e.vatRate, base: 0, vat: 0 };
+        byRate[e.vatRate].base += e.amount - vat;
+        byRate[e.vatRate].vat += vat;
+      }
     }
     out.balance = out.sales - out.purchases - out.expenses;
+    out.vatByRate = Object.values(byRate).sort((a, b) => b.rate - a.rate);
     return out;
   }
 

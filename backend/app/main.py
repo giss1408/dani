@@ -30,7 +30,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     s = get_settings()
-    app = FastAPI(lifespan=lifespan, title="dani API", version="0.5.0", docs_url=None if s.env == "prod" else "/docs", redoc_url=None, openapi_url=None if s.env == "prod" else "/openapi.json")
+    app = FastAPI(lifespan=lifespan, title="dani API", version="0.6.0", docs_url=None if s.env == "prod" else "/docs", redoc_url=None, openapi_url=None if s.env == "prod" else "/openapi.json")
     install_security_headers(app, prod=s.env == "prod")
     install_observability(app, "dani", metrics_token=s.metrics_token or None)
     install_error_handlers(app)

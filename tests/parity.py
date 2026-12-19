@@ -35,13 +35,13 @@ for i in range(200):
     expected.append(r["total"] * 1000 + r["vat_credit_forward"] % 1000)
 
 for i in range(100):
-    items = [{"kind": random.choice(["sale", "purchase", "expense"]), "amount": random.randrange(1, 50_000_000), "rate": random.choice(tax.VAT_RATES_PCT)}
+    items = [{"kind": random.choice(["sale", "purchase", "expense"]), "amount": random.randrange(1, 50_000_000), "rate": random.choice(tax.VAT_RATES_PCT), "off": random.random() < 0.1}
              for _ in range(random.randrange(0, 30))]
-    b = tax.books([{"kind": x["kind"], "amount": x["amount"], "vat_rate": x["rate"]} for x in items])
-    cases.append(["books", [[{"kind": x["kind"], "amount": x["amount"], "vatRate": x["rate"]} for x in items]]])
-    expected.append([b["balance"], b["vat_collected"], b["vat_deductible"]])
+    b = tax.books([{"kind": x["kind"], "amount": x["amount"], "vat_rate": x["rate"], "cancelled": x["off"]} for x in items])
+    cases.append(["books", [[{"kind": x["kind"], "amount": x["amount"], "vatRate": x["rate"], "cancelled": x["off"]} for x in items]]])
+    expected.append([b["balance"], b["vat_collected"], b["vat_deductible"], [[x["rate"], x["base"], x["vat"]] for x in b["vat_by_rate"]]])
 
-js = "const T=require(process.argv[1]);const c=JSON.parse(require('fs').readFileSync(0));console.log(JSON.stringify(c.map(([f,a])=>{const r=T[f](...a);return f==='books'?[r.balance,r.vatCollected,r.vatDeductible]:f==='payroll'?r.net:f==='monthly'?r.total*1000+r.creditForward%1000:r.total})))"
+js = "const T=require(process.argv[1]);const c=JSON.parse(require('fs').readFileSync(0));console.log(JSON.stringify(c.map(([f,a])=>{const r=T[f](...a);return f==='books'?[r.balance,r.vatCollected,r.vatDeductible,r.vatByRate.map(x=>[x.rate,x.base,x.vat])]:f==='payroll'?r.net:f==='monthly'?r.total*1000+r.creditForward%1000:r.total})))"
 out = json.loads(subprocess.run(["node", "-e", js, str(ROOT / "site" / "calc.js")], input=json.dumps(cases), capture_output=True, text=True, check=True).stdout)
 bad = [(c, e, o) for c, e, o in zip(cases, expected, out) if e != o]
 print(f"{len(cases)} cases, {len(bad)} differences")

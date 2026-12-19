@@ -14,7 +14,7 @@
   let entries = []; // { id, day, kind, label, amount, vatRate, saved }
   let period = today().slice(0, 7);
   let connected = false; // vrai dès qu'un enregistrement ou une reprise a réussi
-  const draft = { kind: 'sale', day: today(), label: '', amount: 0, vatRate: '0', photo: null };
+  const draft = { kind: 'sale', day: today(), label: '', amount: 0, vatRate: '0', reference: '', party: '', photo: null };
 
   // La photo est réduite et ré-encodée sur l'appareil : plus légère, et sans les données cachées du fichier (position GPS comprise).
   async function shrink(file) {
@@ -62,7 +62,7 @@
     const { entries: rows } = await call(`/api/v1/entries?period=${p}`);
     const local = unsaved();
     const ids = new Set(local.map((e) => e.id));
-    entries = [...entries.filter((e) => !e.day.startsWith(p) && e.saved), ...rows.filter((r) => !ids.has(r.id)).map((r) => ({ id: r.id, day: r.day, kind: r.kind, label: r.label, amount: r.amount, vatRate: r.vat_rate, receipt: r.receipt, saved: true })), ...local];
+    entries = [...entries.filter((e) => !e.day.startsWith(p) && e.saved), ...rows.filter((r) => !ids.has(r.id)).map((r) => ({ id: r.id, day: r.day, kind: r.kind, label: r.label, amount: r.amount, vatRate: r.vat_rate, reference: r.reference, party: r.party, number: r.number, createdAt: r.created_at, cancelled: r.cancelled, receipt: r.receipt, saved: true })), ...local];
     connected = true;
   }
   async function sync() {
@@ -70,7 +70,7 @@
       const todo = entries.filter((e) => !e.saved);
       for (let i = 0; i < todo.length; i += 100) {
         const chunk = todo.slice(i, i + 100);
-        await call('/api/v1/entries', 'POST', { entries: chunk.map((e) => ({ id: e.id, day: e.day, kind: e.kind, label: e.label, amount: e.amount, vat_rate: e.vatRate })) });
+        await call('/api/v1/entries', 'POST', { entries: chunk.map((e) => ({ id: e.id, day: e.day, kind: e.kind, label: e.label, amount: e.amount, vat_rate: e.vatRate, reference: e.reference, party: e.party })) });
         chunk.forEach((e) => { e.saved = true; });
       }
       for (const e of entries.filter((x) => x.photo)) await upload(e);
@@ -89,10 +89,12 @@
     if (!/^20\d{2}-\d{2}-\d{2}$/.test(draft.day)) return say('Choisissez la date.');
     if (!draft.label) return say('Indiquez de quoi il s’agit, par exemple « Loyer » ou « Vente comptoir ».');
     if (!draft.amount) return say('Saisissez le montant.');
-    const e = { id: newId(), day: draft.day, kind: draft.kind, label: draft.label, amount: draft.amount, vatRate: Number(draft.vatRate), saved: false, photo: draft.photo, receipt: false };
+    const e = { id: newId(), day: draft.day, kind: draft.kind, label: draft.label, amount: draft.amount, vatRate: Number(draft.vatRate), reference: draft.reference.trim(), party: draft.party.trim(), saved: false, photo: draft.photo, receipt: false };
     entries.push(e);
     period = e.day.slice(0, 7);
     draft.label = '';
+    draft.reference = '';
+    draft.party = '';
     draft.amount = 0;
     draft.photo = null;
     say('');
@@ -100,24 +102,36 @@
     $('books-form').elements.label.focus();
     if (connected) await sync();
   }
+  // Une écriture enregistrée s'annule (elle reste au journal) ; une écriture jamais enregistrée se retire simplement.
   async function remove(entry) {
     try {
-      if (entry.saved) await call(`/api/v1/entries/${entry.id}`, 'DELETE');
-      entries = entries.filter((x) => x !== entry);
+      if (entry.saved) {
+        await call(`/api/v1/entries/${entry.id}`, 'DELETE');
+        entry.cancelled = true;
+      } else entries = entries.filter((x) => x !== entry);
       say('');
-    } catch { say('La suppression a échoué. Réessayez.'); }
+    } catch { say('L’annulation a échoué. Réessayez.'); }
     render();
   }
+  const numberOf = (e) => (e.number ? String(e.number).padStart(5, '0') : '');
 
   // Export pour le comptable. Une cellule qui commence par = + - @ serait lue comme une formule : on la neutralise.
-  function exportCsv() {
-    const cell = (v) => { let s = String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
-    const lines = [['Date', 'Type', 'Libellé', 'Montant TTC', 'Taux TVA', 'Reçu'], ...ofMonth(period).map((e) => [e.day, KINDS[e.kind], e.label, e.amount, `${e.vatRate} %`, e.receipt || e.photo ? 'oui' : 'non'])];
-    const url = URL.createObjectURL(new Blob([`\ufeff${lines.map((l) => l.map(cell).join(';')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }));
-    const a = el('a', { href: url, download: `dani-comptes-${period}.csv` });
-    a.click();
+  function download(name, rows) {
+    const cell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s) && typeof v !== 'number') s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
+    const url = URL.createObjectURL(new Blob([`\ufeff${rows.map((l) => l.map(cell).join(';')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }));
+    el('a', { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  const vatOf = (e) => Tax.books([{ ...e, cancelled: false }])[e.kind === 'sale' ? 'vatCollected' : 'vatDeductible'];
+  function columns(e) {
+    const vat = vatOf(e);
+    return [numberOf(e), e.day, KINDS[e.kind], e.reference, e.party, e.label, e.amount - vat, `${e.vatRate} %`, vat, e.amount,
+      e.receipt || e.photo ? 'oui' : 'non', e.createdAt ?? 'non enregistrée', e.cancelled ? 'annulée' : 'valide'];
+  }
+  const HEAD = ['N°', 'Date', 'Type', 'Référence', 'Client ou fournisseur', 'Libellé', 'Montant HT', 'Taux TVA', 'TVA', 'Montant TTC', 'Reçu', 'Enregistrée le', 'État'];
+  const exportCsv = () => download(`dani-comptes-${period}.csv`, [HEAD, ...ofMonth(period).map(columns)]);
+  // Le journal de TVA collectée : toutes les ventes avec TVA, annulées comprises, pour qu'aucun numéro ne manque sans explication.
+  const exportVat = () => download(`dani-tva-collectee-${period}.csv`, [HEAD, ...ofMonth(period).filter((e) => e.kind === 'sale' && e.vatRate).map(columns)]);
 
   function render() {
     const f = $('books-form');
@@ -142,9 +156,16 @@
       draft.label = f.elements.label.value;
       render();
     });
+    const bound = (key, max, placeholder) => {
+      const input = el('input', { name: key, maxlength: max, autocomplete: 'off', value: draft[key], placeholder });
+      input.addEventListener('input', () => { draft[key] = input.value; });
+      return input;
+    };
+    const trace = row(field(draft.kind === 'sale' ? 'N° de facture' : 'N° de facture ou de reçu', bound('reference', 40, 'F-2026-001')),
+      field(draft.kind === 'sale' ? 'Client (facultatif)' : 'Fournisseur (facultatif)', bound('party', 80, '')));
     const receipt = draft.kind === 'sale' ? '' : el('label', { class: 'field' }, draft.photo ? 'Photo du reçu jointe. La remplacer :' : 'Photo du reçu (facultatif, utile pour justifier la TVA)', file);
     f.replaceChildren(el('h2', {}, 'Nouvelle écriture'), kinds, row(field('Date', day_), field('Montant TTC', el('span', { class: 'affix' }, amount, el('span', {}, 'FCFA')))),
-      row(field('Libellé', label), field('TVA comprise', vat)), receipt, el('button', { type: 'submit', class: 'primary' }, `Ajouter ${draft.kind === 'sale' ? 'la recette' : draft.kind === 'purchase' ? 'l’achat' : 'la dépense'}`));
+      row(field('Libellé', label), field('TVA comprise', vat)), trace, receipt, el('button', { type: 'submit', class: 'primary' }, `Ajouter ${draft.kind === 'sale' ? 'la recette' : draft.kind === 'purchase' ? 'l’achat' : 'la dépense'}`));
 
     const month_ = ofMonth(period);
     const t = Tax.books(month_);
@@ -153,14 +174,19 @@
     $('books-lines').replaceChildren(...[['Recettes', t.sales], ['Achats', t.purchases], ['Dépenses', t.expenses], ['TVA sur les recettes', t.vatCollected], ['TVA sur les achats et dépenses', t.vatDeductible]]
       .map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, xof(v)))));
     $('books-list').replaceChildren(...(month_.length ? month_.map((e) => {
-      const del = el('button', { type: 'button', class: 'close', 'aria-label': `Supprimer ${e.label}` }, '×');
-      del.addEventListener('click', () => remove(e));
+      let armed = false; // deux clics avant d'annuler
+      const undo = el('button', { type: 'button', class: 'link danger', 'aria-label': `${e.saved ? 'Annuler' : 'Retirer'} ${e.label}` }, e.saved ? 'Annuler' : 'Retirer');
+      undo.addEventListener('click', () => { if (!armed && e.saved) { armed = true; undo.textContent = 'Confirmer l’annulation'; return; } remove(e); });
       const see = e.receipt || e.photo ? el('button', { type: 'button', class: 'link' }, 'Voir le reçu') : '';
       if (see) see.addEventListener('click', () => showPhoto(e));
-      return el('li', {}, el('span', { class: 'when' }, `${e.day.slice(8)}/${e.day.slice(5, 7)}`), el('span', { class: 'what' }, e.label, el('small', {}, `${KINDS[e.kind]}${e.saved && !e.photo ? '' : ', non enregistrée'}`), see),
-        el('strong', { class: e.kind === 'sale' ? 'in' : '' }, `${e.kind === 'sale' ? '+' : '−'} ${num(e.amount)}`), del);
+      const vat = vatOf(e);
+      const facts = [e.number ? `N° ${numberOf(e)}` : 'non enregistrée', KINDS[e.kind], e.reference, e.party, e.vatRate ? `TVA ${e.vatRate} % : ${num(vat)}` : '', e.cancelled ? 'annulée' : ''].filter(Boolean);
+      return el('li', { class: e.cancelled ? 'off' : '' }, el('span', { class: 'when' }, `${e.day.slice(8)}/${e.day.slice(5, 7)}`),
+        el('span', { class: 'what' }, e.label, el('small', {}, facts.join(', ')), see),
+        el('strong', { class: e.kind === 'sale' ? 'in' : '' }, `${e.kind === 'sale' ? '+' : '−'} ${num(e.amount)}`), e.cancelled ? el('span', {}) : undo);
     }) : [el('li', { class: 'none' }, 'Aucune écriture pour ce mois. Ajoutez votre première recette ou dépense ci-dessus.')]));
     $('books-export').hidden = !month_.length;
+    $('books-vat').hidden = !month_.some((e) => e.kind === 'sale' && e.vatRate);
     $('books-save').textContent = connected ? 'Actualiser' : unsaved().length ? 'Enregistrer mes comptes' : 'Reprendre mes comptes';
   }
 
@@ -168,6 +194,7 @@
   $('books-form').addEventListener('submit', add);
   $('books-save').addEventListener('click', () => Account.require(sync));
   $('books-export').addEventListener('click', exportCsv);
+  $('books-vat').addEventListener('click', exportVat);
   $('books-month').addEventListener('change', async (e) => {
     if (!/^20\d{2}-\d{2}$/.test(e.target.value)) return;
     period = e.target.value;
@@ -182,7 +209,8 @@
     async totals(p) {
       if (connected) await fetchMonth(p);
       const rows = ofMonth(p);
-      return { count: rows.length, ...Tax.books(rows) };
+      const sales = rows.filter((e) => e.kind === 'sale' && e.vatRate && !e.cancelled).map((e) => ({ number: numberOf(e), day: e.day, reference: e.reference, party: e.party, label: e.label, rate: e.vatRate, vat: vatOf(e) }));
+      return { count: rows.filter((e) => !e.cancelled).length, lines: sales, ...Tax.books(rows) };
     },
   };
   render();

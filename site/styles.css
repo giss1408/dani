@@ -153,3 +153,11 @@ input.file{padding:.55rem;background:#fff}
 .ledger .what .link{font-size:.85rem}
 #photo img{display:block;max-width:100%;max-height:70vh;margin:0 auto 1rem}
 #photo .primary{width:100%}
+.staff{list-style:none;margin:0;padding:0;display:grid;gap:.4rem;max-height:14rem;overflow-y:auto}
+.staff button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:1rem;background:#fff;border:1.5px solid var(--line);border-radius:.6rem;padding:.55rem .85rem;min-height:2.75rem;text-align:left}
+.staff button[aria-pressed=true]{border-color:var(--gold);background:var(--gold-soft)}
+.staff span{overflow-wrap:anywhere}
+.staff strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ledger li.off .what,.ledger li.off strong{text-decoration:line-through;color:var(--ink-2)}
+.avis .warn{color:#ffd58a;font-weight:600;font-size:.92rem;margin:.2rem 0 .6rem}
+.avis summary{cursor:pointer;padding:.5rem 0;text-decoration:underline;text-underline-offset:3px}

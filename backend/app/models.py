@@ -61,11 +61,15 @@ class Entry(Base):
     """One line of the cash book. The day stays readable to list a month; label, amount and type are encrypted."""
 
     __tablename__ = "entries"
+    __table_args__ = (UniqueConstraint("user_id", "seq", name="uq_entry_number"),)
 
     user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)  # chosen by the client: saving twice does not duplicate
     day: Mapped[date] = mapped_column(Date, index=True)
     data_enc: Mapped[bytes] = mapped_column(LargeBinary)
+    seq: Mapped[int]  # number given by the server, per person, never reused
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Receipt(Base):
