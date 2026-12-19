@@ -149,3 +149,7 @@ dialog .link{justify-self:center}
   .avis{position:static;background:#fff;color:#000;border:1px solid #000}
   .avis *{color:#000!important}
 }
+input.file{padding:.55rem;background:#fff}
+.ledger .what .link{font-size:.85rem}
+#photo img{display:block;max-width:100%;max-height:70vh;margin:0 auto 1rem}
+#photo .primary{width:100%}

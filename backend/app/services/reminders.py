@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from app import security
 from app.config import get_settings
 from app.db import SessionLocal, engine
-from app.models import Company, Declaration, Entry, ReminderLog, Subscription
+from app.models import Company, Declaration, Entry, Receipt, ReminderLog, Subscription
 from app.services import whatsapp
 
 log = logging.getLogger("dani.reminders")
@@ -69,6 +69,7 @@ async def erase_all(db, user_id) -> None:
     await db.execute(delete(Declaration).where(Declaration.user_id == user_id))
     await db.execute(delete(Company).where(Company.user_id == user_id))
     await db.execute(delete(Entry).where(Entry.user_id == user_id))
+    await db.execute(delete(Receipt).where(Receipt.user_id == user_id))
 
 
 async def _send_one(user_id, phone_enc: bytes, kind: str, due: date) -> bool:

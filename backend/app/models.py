@@ -66,3 +66,13 @@ class Entry(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)  # chosen by the client: saving twice does not duplicate
     day: Mapped[date] = mapped_column(Date, index=True)
     data_enc: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class Receipt(Base):
+    """The photo of a receipt, attached to one cash book line. Encrypted."""
+
+    __tablename__ = "receipts"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    entry_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    data_enc: Mapped[bytes] = mapped_column(LargeBinary)

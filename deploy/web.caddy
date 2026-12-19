@@ -7,9 +7,14 @@ http://dani.localhost {
 	# `route` keeps the order written here: the first block that matches answers.
 	route {
 		# A body whose declared size is over the limit is refused with 413 at once; request_body also cuts off chunked bodies that grow past it.
-		@too_large expression `{http.request.header.Content-Length}.size() > 0 && int({http.request.header.Content-Length}) > 65536`
+		@photo path_regexp ^/api/v1/entries/[0-9a-f-]{36}/receipt$
+		request_body @photo {
+			max_size 1100KB
+		}
+		@other_body not path_regexp ^/api/v1/entries/[0-9a-f-]{36}/receipt$
+		@too_large expression `!path_regexp('^/api/v1/entries/[0-9a-f-]{36}/receipt$') && {http.request.header.Content-Length}.size() > 0 && int({http.request.header.Content-Length}) > 65536`
 		respond @too_large "Request too large" 413
-		request_body {
+		request_body @other_body {
 			max_size 64KB
 		}
 

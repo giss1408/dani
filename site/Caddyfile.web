@@ -15,7 +15,7 @@
 		Cross-Origin-Resource-Policy same-origin
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), interest-cohort=()"
 		# Own files only: no inline script or style, no third-party origin, calls only to the same address.
-		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
 		-Server
 	}
 	respond /healthz "ok" 200

@@ -41,6 +41,8 @@ Quatre étapes (entreprise, ventes, salariés, récapitulatif), utilisables sans
 ## Mes comptes
 
 Recettes, achats et dépenses (montant TTC, TVA 0/9/12/18 %), totaux du mois, export CSV, et reprise des montants dans la déclaration.
+Chaque achat ou dépense peut porter la photo du reçu (JPEG réduit sur l'appareil, sans métadonnées, chiffré en base, 1 Mo et
+1 000 photos au plus par compte ; la base et ses sauvegardes grossissent en conséquence).
 Utilisable sans compte (en mémoire) ; connecté, chaque écriture est enregistrée, chiffrée sauf sa date. 20 000 écritures au plus par compte.
 C'est un suivi de caisse, **pas une comptabilité SYSCOHADA**.
 

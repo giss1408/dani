@@ -22,9 +22,10 @@
 
   function send(path, method, body, access) {
     const headers = { Accept: 'application/json' };
-    if (body) headers['Content-Type'] = 'application/json';
+    const file = body instanceof Blob; // une photo part telle quelle
+    if (body) headers['Content-Type'] = file ? body.type : 'application/json';
     if (access) headers.Authorization = `Bearer ${access}`;
-    return fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
+    return fetch(path, { method, headers, body: file ? body : body ? JSON.stringify(body) : undefined, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
   }
   // Appel authentifié : un jeton expiré est renouvelé une fois.
   async function api(path, method = 'GET', body) {

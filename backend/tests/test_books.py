@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app import tax
 from app.db import Base, SessionLocal, engine
-from app.models import Entry
+from app.models import Entry, Receipt
 from tests.conftest import make_token
 
 pytestmark = pytest.mark.anyio
@@ -60,3 +60,30 @@ async def test_strict_input(client, db):
         assert (await client.post("/v1/entries", json={"entries": [bad]}, headers=h)).status_code == 422, bad
     assert (await client.post("/v1/entries", json={"entries": [line() for _ in range(101)]}, headers=h)).status_code == 422
     assert (await client.get("/v1/entries?period=2027-13", headers=h)).status_code == 422
+
+
+JPEG = b"\xff\xd8\xff\xe0" + b"SECRET-RECEIPT" * 10
+AS_JPEG = {"Content-Type": "image/jpeg"}
+
+
+async def test_receipt_is_private_encrypted_checked_and_erased(client, db):
+    me, other = str(uuid.uuid4()), str(uuid.uuid4())
+    e = line(kind="expense")
+    url = f"/v1/entries/{e['id']}/receipt"
+    r = await client.put(url, content=JPEG, headers={**bearer(me), **AS_JPEG})
+    assert r.status_code == 400 and r.json()["detail"] == "entry_not_found"
+    await client.post("/v1/entries", json={"entries": [e]}, headers=bearer(me))
+    assert (await client.put(url, content=JPEG, headers=AS_JPEG)).status_code == 401
+    assert (await client.put(url, content=JPEG, headers={**bearer(other), **AS_JPEG})).status_code == 400
+    for bad, kind in ((b"<svg onload=alert(1)>", "image/jpeg"), (JPEG, "text/html"), (JPEG + b"0" * 1_100_000, "image/jpeg")):
+        assert (await client.put(url, content=bad, headers={**bearer(me), "Content-Type": kind})).status_code == 400
+    assert (await client.put(url, content=JPEG, headers={**bearer(me), **AS_JPEG})).status_code == 204
+    async with SessionLocal() as s:
+        assert b"SECRET-RECEIPT" not in (await s.scalars(select(Receipt))).one().data_enc
+    got = await client.get(url, headers=bearer(me))
+    assert got.content == JPEG and got.headers["content-type"] == "image/jpeg" and got.headers["x-content-type-options"] == "nosniff"
+    assert (await client.get(url, headers=bearer(other))).status_code == 404
+    assert (await client.get("/v1/entries?period=2027-01", headers=bearer(me))).json()["entries"][0]["receipt"] is True
+    await client.delete(f"/v1/entries/{e['id']}", headers=bearer(me))
+    async with SessionLocal() as s:
+        assert (await s.scalars(select(Receipt))).all() == []
