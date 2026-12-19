@@ -55,3 +55,14 @@ class Declaration(Base):
     period: Mapped[str] = mapped_column(String(7), primary_key=True)  # YYYY-MM
     data_enc: Mapped[bytes] = mapped_column(LargeBinary)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Entry(Base):
+    """One line of the cash book. The day stays readable to list a month; label, amount and type are encrypted."""
+
+    __tablename__ = "entries"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)  # chosen by the client: saving twice does not duplicate
+    day: Mapped[date] = mapped_column(Date, index=True)
+    data_enc: Mapped[bytes] = mapped_column(LargeBinary)

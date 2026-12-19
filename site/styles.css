@@ -98,9 +98,24 @@ dialog .error{margin-top:1rem}
 dialog .link{justify-self:center}
 .panel .error:empty{display:none}
 
-.modes{max-width:1120px;margin:1rem auto 0;padding-inline:1.25rem;display:flex;gap:1.5rem;border-bottom:1.5px solid var(--line)}
+.modes{max-width:1120px;margin:1rem auto 0;padding-inline:1.25rem;display:flex;flex-wrap:wrap;column-gap:1.5rem;border-bottom:1.5px solid var(--line)}
 .modes button{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1.5px;padding:.6rem 0;min-height:2.75rem;font-weight:600;color:var(--ink-2)}
 .modes button[aria-current]{color:var(--ink);border-bottom-color:var(--gold)}
+.stack{display:grid;gap:1rem;min-width:0}
+.stack>p:empty{display:none}
+.stack>p{margin:0}
+.chip[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff}
+.chips{margin-top:0}
+.ledger{list-style:none;margin:0;padding:0 1rem;background:var(--paper);border:1px solid var(--line);border-radius:1rem}
+.ledger li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:.8rem;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--line)}
+.ledger li:last-child{border-bottom:0}
+.ledger li.none{display:block;padding:1rem 0;color:var(--ink-2)}
+.ledger .when{color:var(--ink-2);font-variant-numeric:tabular-nums;font-size:.9rem}
+.ledger .what{display:grid;overflow-wrap:anywhere}
+.ledger small{color:var(--ink-2)}
+.ledger strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ledger .in{color:#1d6b45}
+#books-month{color:var(--ink);width:auto;min-height:2.5rem;padding:.3rem .6rem}
 .steps{display:flex;gap:.4rem;list-style:none;padding:0;margin:0 0 1rem;counter-reset:step}
 .steps li{flex:1;counter-increment:step;border-top:4px solid var(--line);padding-top:.4rem;font-size:.85rem;color:var(--ink-2)}
 .steps li::before{content:counter(step) ". "}
@@ -129,7 +144,7 @@ dialog .link{justify-self:center}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 @media print{
   body{background:#fff}
-  .top button,.modes,.steps,.intro p,[role=tablist],.panel,.print,.remind,.peek,.badge{display:none!important}
+  .top button,.stack,.modes,.steps,.intro p,[role=tablist],.panel,.print,.remind,.peek,.badge{display:none!important}
   .workspace{display:block}
   .avis{position:static;background:#fff;color:#000;border:1px solid #000}
   .avis *{color:#000!important}

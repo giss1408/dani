@@ -16,7 +16,7 @@ from app import security, tax
 from app.db import get_session
 from app.deps import current_principal
 from app.errors import DomainError, Unauthorized
-from app.models import Company, Declaration
+from app.models import Company, Declaration, Entry
 from app.routers.calc import Amount
 
 router = APIRouter(prefix="/v1")
@@ -105,6 +105,7 @@ async def erase_company(p: Principal = Depends(current_principal), db: AsyncSess
     uid = _uid(p)
     await db.execute(delete(Declaration).where(Declaration.user_id == uid))
     await db.execute(delete(Company).where(Company.user_id == uid))
+    await db.execute(delete(Entry).where(Entry.user_id == uid))
     await db.commit()
     return Response(status_code=204)
 

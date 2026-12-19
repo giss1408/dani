@@ -3,7 +3,7 @@ FROM caddy:2.8-alpine@sha256:af32e97399febea808609119bb21544d0265c58a02836576e32
 # The copy drops the binary's file capability, so it can start with all capabilities dropped. Port 8080 needs none.
 RUN cp /usr/bin/caddy /usr/local/bin/site-server
 COPY Caddyfile.web /etc/site/Caddyfile
-COPY index.html styles.css calc.js app.js account.js decl.js logo.svg favicon.svg /srv/
+COPY index.html styles.css calc.js app.js account.js books.js decl.js logo.svg favicon.svg /srv/
 ENV XDG_CONFIG_HOME=/tmp XDG_DATA_HOME=/tmp
 USER 10001:10001
 EXPOSE 8080

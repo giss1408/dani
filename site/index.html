@@ -12,6 +12,7 @@
 <script src="calc.js" defer></script>
 <script src="app.js" defer></script>
 <script src="account.js" defer></script>
+<script src="books.js" defer></script>
 <script src="decl.js" defer></script>
 </head>
 <body>
@@ -22,6 +23,7 @@
 
 <nav class="modes" aria-label="Que voulez-vous faire ?">
   <button type="button" id="mode-calc" aria-current="page">Calculateur</button>
+  <button type="button" id="mode-books">Mes comptes</button>
   <button type="button" id="mode-decl">Ma déclaration du mois</button>
 </nav>
 
@@ -48,6 +50,30 @@
       <button type="button" class="remind" id="open-remind">Me le rappeler sur WhatsApp</button>
       <button type="button" class="print" id="print">Imprimer ou enregistrer en PDF</button>
       <p class="note">Estimation indicative, à faire valider avant toute déclaration.</p>
+    </aside>
+  </div>
+</main>
+
+<main id="books" hidden>
+  <div class="intro">
+    <h1>Vos recettes et vos dépenses</h1>
+    <p>Notez chaque vente, achat et dépense. Essayez sans compte ; connectez-vous pour les conserver.</p>
+  </div>
+  <div class="workspace">
+    <div class="stack">
+      <form class="panel" id="books-form" novalidate></form>
+      <p id="books-message" role="status"></p>
+      <ul class="ledger" id="books-list"></ul>
+    </div>
+    <aside class="avis" aria-labelledby="books-avis-title">
+      <div class="avis-head"><h2 id="books-avis-title">Le mois</h2><input type="month" id="books-month" aria-label="Mois affiché"></div>
+      <div aria-live="polite">
+        <p class="total"><span class="total-label">Solde (recettes moins achats et dépenses)</span><span class="total-amount" id="books-balance"></span></p>
+        <dl id="books-lines"></dl>
+      </div>
+      <button type="button" class="remind" id="books-save">Reprendre mes comptes</button>
+      <button type="button" class="print" id="books-export">Exporter pour le comptable (CSV)</button>
+      <p class="note">Suivi de caisse : ne remplace pas une comptabilité SYSCOHADA.</p>
     </aside>
   </div>
 </main>

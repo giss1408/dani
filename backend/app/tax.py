@@ -150,3 +150,17 @@ def monthly(regime: str, activity: str | None, turnover: int, vat_collected: int
     total_dgi, total_social = sum(v for _, v in dgi), sum(v for _, v in social)
     return {"regime": regime, "dgi": dgi, "social": social, "total_dgi": total_dgi, "total_social": total_social, "total": total_dgi + total_social,
             "vat_credit_forward": carried, "net_salaries": total_of("net")}
+
+
+VAT_RATES_PCT = (0, 9, 12, 18)
+
+
+def books(entries: list[dict]) -> dict:
+    """Recettes, achats et dépenses d'une période. Montants TTC ; la TVA est celle contenue dans le montant."""
+    out = {"sales": 0, "purchases": 0, "expenses": 0, "vat_collected": 0, "vat_deductible": 0}
+    for e in entries:
+        vat = _r(e["amount"] * e["vat_rate"] / (100 + e["vat_rate"]))
+        out[{"sale": "sales", "purchase": "purchases", "expense": "expenses"}[e["kind"]]] += e["amount"]
+        out["vat_collected" if e["kind"] == "sale" else "vat_deductible"] += vat
+    out["balance"] = out["sales"] - out["purchases"] - out["expenses"]
+    return out

@@ -71,8 +71,20 @@
     const m = data.month;
     const period = text(m, 'period', 'Mois déclaré', { type: 'month' });
     period.querySelector('input').addEventListener('change', () => { carryCredit(); render(); });
-    if (flat()) return [period, amount(m, 'turnover', 'Ventes encaissées ce mois-là, TTC'), hint(`Au régime ${regime()}, l’impôt du mois porte sur le chiffre d’affaires. Pas de TVA à saisir.`)];
-    return [period, amount(m, 'collected', 'TVA collectée sur vos ventes'), amount(m, 'deductible', 'TVA déductible sur vos achats'), amount(m, 'credit', 'Crédit de TVA reporté du mois précédent'),
+    const fromBooks = button('Reprendre les montants de mes comptes', 'link', async () => {
+      try {
+        const t = await Books.totals(m.period);
+        if (!t.count) message = 'Aucune écriture dans vos comptes pour ce mois.';
+        else {
+          Object.assign(m, { turnover: t.sales, collected: t.vatCollected, deductible: t.vatDeductible });
+          touched();
+          message = '';
+        }
+      } catch { message = 'Impossible de lire vos comptes pour le moment.'; }
+      render();
+    });
+    if (flat()) return [period, fromBooks, amount(m, 'turnover', 'Ventes encaissées ce mois-là, TTC'), hint(`Au régime ${regime()}, l’impôt du mois porte sur le chiffre d’affaires. Pas de TVA à saisir.`)];
+    return [period, fromBooks, amount(m, 'collected', 'TVA collectée sur vos ventes'), amount(m, 'deductible', 'TVA déductible sur vos achats'), amount(m, 'credit', 'Crédit de TVA reporté du mois précédent'),
       hint(`Au régime ${regime()}, l’impôt sur les bénéfices se paie par acomptes, pas dans cette déclaration.`)];
   }
   function salaryStep() {
@@ -101,7 +113,7 @@
       el('li', {}, el('span', {}, `${monthName(h.period)}${h.filed ? ' (transmise)' : ''}`), el('strong', {}, xof(h.total))))));
     if (history.length) {
       let armed = false; // deux clics : pas de boîte de dialogue, pas d'effacement par accident
-      const wipe = button('Effacer mon entreprise et mes déclarations', 'link danger', () => {
+      const wipe = button('Effacer mon entreprise, mes déclarations et mes comptes', 'link danger', () => {
         if (!armed) { armed = true; wipe.textContent = 'Cliquez encore pour tout effacer définitivement'; return; }
         Account.require(erase);
       });
@@ -207,21 +219,21 @@
     try {
       await call('/api/v1/company', 'DELETE');
       data = blank(); history = []; step = 0; dirty = false;
-      message = 'Votre entreprise et vos déclarations ont été effacées.';
+      message = 'Votre entreprise, vos déclarations et vos comptes ont été effacés.';
+      document.dispatchEvent(new Event('dani:erased'));
     } catch { message = 'L’effacement a échoué. Réessayez.'; }
     render();
   }
 
-  function mode(decl) {
-    $('declaration').hidden = !decl;
-    $('calculator').hidden = decl;
-    $('peek').hidden = decl;
-    for (const [id, on] of [['mode-calc', !decl], ['mode-decl', decl]]) {
-      if (on) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current');
+  const SCREENS = { calc: 'calculator', books: 'books', decl: 'declaration' };
+  function mode(name) {
+    for (const [key, id] of Object.entries(SCREENS)) {
+      $(id).hidden = key !== name;
+      if (key === name) $(`mode-${key}`).setAttribute('aria-current', 'page'); else $(`mode-${key}`).removeAttribute('aria-current');
     }
+    $('peek').hidden = name !== 'calc';
   }
-  $('mode-calc').addEventListener('click', () => mode(false));
-  $('mode-decl').addEventListener('click', () => mode(true));
+  for (const key of Object.keys(SCREENS)) $(`mode-${key}`).addEventListener('click', () => mode(key));
   $('decl-form').addEventListener('submit', (e) => { e.preventDefault(); if (step < 3) go(step + 1); });
   // Se déconnecter efface les données de l'entreprise de l'écran (appareil partagé).
   document.addEventListener('dani:logout', () => { data = blank(); history = []; step = 0; message = ''; dirty = false; render(); });

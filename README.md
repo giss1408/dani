@@ -38,6 +38,12 @@ Quatre étapes (entreprise, ventes, salariés, récapitulatif), utilisables sans
   Effacement par le bouton du récapitulatif. Une entreprise par compte.
 - Limite : si un compte est fermé dans `auth` sans rappel actif, ses données dani ne sont pas effacées automatiquement.
 
+## Mes comptes
+
+Recettes, achats et dépenses (montant TTC, TVA 0/9/12/18 %), totaux du mois, export CSV, et reprise des montants dans la déclaration.
+Utilisable sans compte (en mémoire) ; connecté, chaque écriture est enregistrée, chiffrée sauf sa date. 20 000 écritures au plus par compte.
+C'est un suivi de caisse, **pas une comptabilité SYSCOHADA**.
+
 ## Sécurité
 
 - Toutes les routes `/v1/*` exigent un jeton EdDSA valide (issuer, audience, expiration), app `taxpayer`, sans changement de mot de passe en attente.

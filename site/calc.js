@@ -102,6 +102,18 @@ const Tax = (() => {
     return { dgi, social, totalDgi, totalSocial, total: totalDgi + totalSocial, creditForward, netSalaries: sum('net') };
   }
 
-  return { monthly, REGIMES, ACTIVITIES, regimeOf, company, vat, progressive, payroll, property, deadlines };
+  // Recettes, achats, dépenses (miroir de tax.books). Montants TTC.
+  function books(entries) {
+    const out = { sales: 0, purchases: 0, expenses: 0, vatCollected: 0, vatDeductible: 0 };
+    for (const e of entries) {
+      const vat = r((e.amount * e.vatRate) / (100 + e.vatRate));
+      out[{ sale: 'sales', purchase: 'purchases', expense: 'expenses' }[e.kind]] += e.amount;
+      out[e.kind === 'sale' ? 'vatCollected' : 'vatDeductible'] += vat;
+    }
+    out.balance = out.sales - out.purchases - out.expenses;
+    return out;
+  }
+
+  return { books, monthly, REGIMES, ACTIVITIES, regimeOf, company, vat, progressive, payroll, property, deadlines };
 })();
 if (typeof module !== 'undefined') module.exports = Tax;
