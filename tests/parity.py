@@ -1,0 +1,33 @@
+"""The browser engine (site/calc.js) must give the same totals as the server engine (backend/app/tax.py). Needs python3 and node."""
+
+import json
+import random
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "backend"))
+from app import tax  # noqa: E402
+
+random.seed(1)
+cases, expected = [], []
+edges = [5_000_000, 50_000_000, 200_000_000, 500_000_000]
+for i in range(400):
+    ca = random.choice(edges) + random.choice([0, 1]) if i < 40 else random.randrange(1, 2_000_000_000)
+    act = {"TCE": "services", "TEE": "commerce", "RME": "CGA"}.get(tax.determine_regime(ca))
+    profit, rate = random.randrange(0, 400_000_000), random.choice([0.25, 0.3])
+    cases.append(["company", [ca, act, profit, rate]])
+    expected.append(tax.company_tax(ca, act, profit, rate)["total"])
+    pay = [random.randrange(0, 12_000_000), random.randrange(0, 500_000), random.randrange(0, 200_000), random.randrange(0, 60_000),
+           random.choice(list(tax.TRANSPORT_LIMITS)), random.choice(list(tax.RICF))]
+    cases.append(["payroll", pay])
+    expected.append(tax.payroll(*pay)["net"])
+
+js = "const T=require(process.argv[1]);const c=JSON.parse(require('fs').readFileSync(0));console.log(JSON.stringify(c.map(([f,a])=>{const r=T[f](...a);return f==='payroll'?r.net:r.total})))"
+out = json.loads(subprocess.run(["node", "-e", js, str(ROOT / "site" / "calc.js")], input=json.dumps(cases), capture_output=True, text=True, check=True).stdout)
+bad = [(c, e, o) for c, e, o in zip(cases, expected, out) if e != o]
+print(f"{len(cases)} cases, {len(bad)} differences")
+for b in bad[:5]:
+    print(b)
+sys.exit(1 if bad else 0)

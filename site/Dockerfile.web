@@ -1,0 +1,11 @@
+# Static files only. Same pinned Caddy image as the shared proxy (platform/infra/compose.yaml).
+FROM caddy:2.8-alpine@sha256:af32e97399febea808609119bb21544d0265c58a02836576e32a2d082c262c17
+# The copy drops the binary's file capability, so it can start with all capabilities dropped. Port 8080 needs none.
+RUN cp /usr/bin/caddy /usr/local/bin/site-server
+COPY Caddyfile.web /etc/site/Caddyfile
+COPY index.html styles.css calc.js app.js account.js logo.svg favicon.svg /srv/
+ENV XDG_CONFIG_HOME=/tmp XDG_DATA_HOME=/tmp
+USER 10001:10001
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=5s --retries=5 --start-period=10s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+CMD ["site-server", "run", "--config", "/etc/site/Caddyfile", "--adapter", "caddyfile"]

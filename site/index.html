@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0d2a2e">
+<meta name="description" content="Estimez vos impôts en Côte d’Ivoire : entreprise, TVA, salaire, foncier. Gratuit, sans compte.">
+<title>dani — combien devez-vous à la DGI ?</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="styles.css">
+<script src="calc.js" defer></script>
+<script src="app.js" defer></script>
+<script src="account.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./" aria-label="dani, accueil"><img src="logo.svg" alt="" width="36" height="36"><span>dani</span></a>
+  <button type="button" class="ghost" id="open-account">Mes rappels</button>
+</header>
+
+<main>
+  <div class="intro">
+    <h1>Combien devez-vous à la DGI ?</h1>
+    <p>Essayez tout de suite, sans compte. Le calcul se fait sur votre appareil : aucun montant n’est envoyé.</p>
+  </div>
+
+  <div role="tablist" aria-label="Type de calcul" id="tabs"></div>
+
+  <noscript><p class="error">Activez JavaScript pour utiliser le calculateur.</p></noscript>
+
+  <div class="workspace">
+    <form class="panel" id="calc-form" novalidate></form>
+    <aside class="avis" aria-labelledby="avis-title">
+      <div class="avis-head"><h2 id="avis-title">Avis de calcul</h2><span class="badge" id="badge">Exemple</span></div>
+      <div aria-live="polite">
+        <p class="total" id="total"><span class="total-label" id="total-label"></span><span class="total-amount" id="total-amount"></span></p>
+        <p class="sub" id="sub"></p>
+        <dl id="lines"></dl>
+      </div>
+      <p class="error" id="calc-error" role="alert" hidden></p>
+      <button type="button" class="remind" id="open-remind">Me le rappeler sur WhatsApp</button>
+      <button type="button" class="print" id="print">Imprimer ou enregistrer en PDF</button>
+      <p class="note">Estimation indicative, à faire valider avant toute déclaration.</p>
+    </aside>
+  </div>
+</main>
+
+<a class="peek" id="peek" href="#avis-title"><span id="peek-label"></span><strong id="peek-amount"></strong></a>
+
+<dialog id="account" aria-labelledby="account-title">
+  <div class="dialog-head"><h2 id="account-title">Connexion</h2><button type="button" class="close" id="close-account" aria-label="Fermer">×</button></div>
+  <p class="hint" id="account-hint"></p>
+
+  <form id="view-login" novalidate>
+    <label>Numéro WhatsApp <input name="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="+225 07 00 00 00 00" maxlength="20"></label>
+    <label>Mot de passe <input name="password" type="password" autocomplete="current-password" maxlength="200"></label>
+    <button type="submit" class="primary">Se connecter</button>
+    <button type="button" class="link" data-view="register">Créer un compte</button>
+  </form>
+
+  <form id="view-register" novalidate hidden>
+    <label>Numéro WhatsApp <input name="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="+225 07 00 00 00 00" maxlength="20"></label>
+    <label>Mot de passe (8 caractères au moins) <input name="password" type="password" autocomplete="new-password" maxlength="200"></label>
+    <label class="check"><input type="checkbox" name="consent"> J’accepte que dani conserve mon numéro pour gérer mon compte.</label>
+    <button type="submit" class="primary">Créer mon compte</button>
+    <button type="button" class="link" data-view="activate">J’ai déjà reçu un code</button>
+    <button type="button" class="link" data-view="login">J’ai déjà un compte</button>
+  </form>
+
+  <form id="view-activate" novalidate hidden>
+    <label>Numéro WhatsApp <input name="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="+225 07 00 00 00 00" maxlength="20"></label>
+    <label>Code reçu (6 chiffres) <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+    <button type="submit" class="primary">Activer mon compte</button>
+    <button type="button" class="link" data-view="login">Retour à la connexion</button>
+  </form>
+
+  <form id="view-reminders" novalidate hidden>
+    <p class="state" id="reminder-state"></p>
+    <fieldset>
+      <legend>Me rappeler</legend>
+      <label class="check"><input type="checkbox" name="monthly"> TVA, ITS, CNPS et taxe du régime (le 15 de chaque mois)</label>
+      <label class="check"><input type="checkbox" name="annual"> Déclaration annuelle et bilan (30 mai)</label>
+      <label class="check"><input type="checkbox" name="property"> Impôt foncier (31 janvier et 31 mars)</label>
+    </fieldset>
+    <label>Quand <select name="lead"><option value="7">7 jours avant</option><option value="3">3 jours avant</option></select></label>
+    <label class="check"><input type="checkbox" name="consent"> J’accepte de recevoir ces messages WhatsApp. Je peux arrêter ici ou en répondant STOP.</label>
+    <button type="submit" class="primary">Activer les rappels</button>
+    <button type="button" class="link danger" id="stop-reminders" hidden>Arrêter les rappels et effacer mon numéro</button>
+    <button type="button" class="link" id="logout">Se déconnecter</button>
+  </form>
+
+  <p class="error" id="account-error" role="alert" hidden></p>
+</dialog>
+</body>
+</html>

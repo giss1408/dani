@@ -1,0 +1,82 @@
+# dani in the browser: one address for the app, its API and sign-in, so no other site is ever allowed to call them (no CORS).
+# Install: dani/deploy/install-web.sh (puts the platform's domain in place of the local names, writes platform/infra/conf.d/
+#          dani-web.caddy and reloads the proxy).
+# Check:   bash platform/tests/test_web_hosts.sh dani
+http://dani.localhost {
+	encode zstd gzip
+	# `route` keeps the order written here: the first block that matches answers.
+	route {
+		# A body whose declared size is over the limit is refused with 413 at once; request_body also cuts off chunked bodies that grow past it.
+		@too_large expression `{http.request.header.Content-Length}.size() > 0 && int({http.request.header.Content-Length}) > 65536`
+		respond @too_large "Request too large" 413
+		request_body {
+			max_size 64KB
+		}
+
+		# Sign-in: only what the app calls. Everything else of the auth service (the rest of admin, service, introspection) is not on this address.
+		@signin path /auth/v1/login /auth/v1/refresh /auth/v1/logout /auth/v1/register /auth/v1/activate /auth/v1/step-up /auth/v1/password/change /auth/v1/password/reset-request
+		handle @signin {
+			uri strip_prefix /auth
+			reverse_proxy auth-web:8000 {
+				header_up Host auth-api.localhost
+				# The server drops a connection idle for 5 s: drop it first, or a request sent at that moment is lost (502).
+				transport http {
+					keepalive 4s
+				}
+			}
+		}
+		# The team's activation queue ("Codes à envoyer"): list, send, reject. Nothing else of admin. Auth still asks for a platform admin's
+		# token with an authenticator code, and shows that person dani requests only.
+		@queue {
+			method GET
+			path /auth/v1/admin/relay-queue
+		}
+		@relay {
+			method POST
+			path_regexp ^/auth/v1/admin/relay/[0-9]+/(send|reject)$
+		}
+		handle @queue {
+			uri strip_prefix /auth
+			reverse_proxy auth-web:8000 {
+				header_up Host auth-api.localhost
+				transport http {
+					keepalive 4s
+				}
+			}
+		}
+		handle @relay {
+			uri strip_prefix /auth
+			reverse_proxy auth-web:8000 {
+				header_up Host auth-api.localhost
+				transport http {
+					keepalive 4s
+				}
+			}
+		}
+		@auth path /auth /auth/*
+		handle @auth {
+			respond 404
+		}
+
+		# API: an allow list too (/v1 only: no webhooks, documentation, metrics or internal routes).
+		@api path /api/v1/*
+		handle @api {
+			uri strip_prefix /api
+			reverse_proxy dani-web:8000 {
+				header_up Host dani-api.localhost
+				# The server drops a connection idle for 5 s: drop it first, or a request sent at that moment is lost (502).
+				transport http {
+					keepalive 4s
+				}
+			}
+		}
+		@other_api path /api /api/*
+		handle @other_api {
+			respond 404
+		}
+
+		handle {
+			reverse_proxy dani-site:8080
+		}
+	}
+}

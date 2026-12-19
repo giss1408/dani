@@ -1,0 +1,10 @@
+fastapi==0.165.0
+# fastapi pulls this in unpinned; keep in step with scolaris (see its requirements.txt)
+opentelemetry-api==1.45.3
+uvicorn[standard]==0.54.0
+pydantic==2.14.4
+pydantic-settings==2.7.0
+httpx==0.28.1
+sqlalchemy[asyncio]==2.0.36
+asyncpg==0.30.0
+alembic==1.14.0

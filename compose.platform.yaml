@@ -1,0 +1,44 @@
+# dani on the shared platform. Postgres/Caddy/auth come from platform/infra; this runs only the API (which also sends the reminders) and the site.
+name: dani
+
+services:
+  web:
+    build:
+      context: ./backend
+      additional_contexts:
+        kit: ../regisse-platform/kit
+    image: ${DANI_IMAGE:-dani-backend:local}
+    container_name: dani-web
+    env_file: .env.platform
+    restart: unless-stopped
+    init: true
+    networks: [infra_net]
+    mem_limit: 256m
+    cpus: 0.5
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+
+  # The static site: no secrets. The shared Caddy sends everything that is not API or sign-in here (deploy/web.caddy).
+  site:
+    build:
+      context: ./site
+      dockerfile: Dockerfile.web
+    image: ${DANI_SITE_IMAGE:-dani-site:local}
+    container_name: dani-site
+    restart: unless-stopped
+    init: true
+    networks: [infra_net]
+    mem_limit: 64m
+    cpus: 0.5
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 100
+
+networks:
+  infra_net:
+    external: true

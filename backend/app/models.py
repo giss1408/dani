@@ -1,0 +1,36 @@
+import uuid
+from datetime import date, datetime
+
+from sqlalchemy import Date, DateTime, LargeBinary, String, UniqueConstraint, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+
+
+class Subscription(Base):
+    """One person who asked to be reminded. Erased (not flagged) when she stops."""
+
+    __tablename__ = "subscriptions"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)  # the `auth` user id (token `sub`)
+    phone_enc: Mapped[bytes] = mapped_column(LargeBinary)
+    phone_hash: Mapped[str] = mapped_column(String(64), index=True)
+    kinds: Mapped[str] = mapped_column(String(64))  # comma-separated
+    lead_days: Mapped[int]
+    consent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    consent_version: Mapped[str] = mapped_column(String(16))
+
+
+class ReminderLog(Base):
+    """One line per (person, kind, due date): the unique constraint is what stops a second message. No phone number here."""
+
+    __tablename__ = "reminder_log"
+    __table_args__ = (UniqueConstraint("user_id", "kind", "due_date", name="uq_reminder_once"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    due_date: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(16))  # sending | sent | failed
+    provider_id: Mapped[str | None] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
