@@ -3,13 +3,14 @@
   const $ = (id) => document.getElementById(id);
   const dialog = $('account');
   const VIEWS = {
-    login: ['Connexion', 'Un compte sert uniquement aux rappels. Le calculateur reste gratuit et sans compte.'],
+    login: ['Connexion', 'Un compte sert à enregistrer vos déclarations et à recevoir des rappels. Calculer reste sans compte.'],
     register: ['Créer un compte', 'Nous vous enverrons un code sur WhatsApp. Il est envoyé par notre équipe : cela peut prendre quelques heures.'],
     activate: ['Activer le compte', 'Saisissez le code reçu sur WhatsApp. Vous pouvez fermer cette fenêtre et revenir plus tard.'],
     reminders: ['Rappels WhatsApp', 'Un message avant chaque échéance choisie, envoyé à votre numéro vérifié.'],
   };
   let tokens = null;
   let pending = null; // identifiants gardés en mémoire le temps d'activer le compte
+  let after = null; // ce que la personne voulait faire quand on lui a demandé de se connecter
 
   function show(view) {
     for (const v of Object.keys(VIEWS)) $(`view-${v}`).hidden = v !== view;
@@ -66,7 +67,11 @@
     tokens = { access: d.access_token, refresh: d.refresh_token };
     pending = null;
     $('view-login').reset();
-    await openReminders();
+    if (!after) return openReminders();
+    const next = after;
+    after = null;
+    dialog.close();
+    return next();
   }
 
   const phoneOk = (p) => /^\+?[\d\s().-]{8,20}$/.test(p);
@@ -138,6 +143,7 @@
     const t = tokens;
     tokens = null;
     dialog.close();
+    document.dispatchEvent(new Event('dani:logout'));
     if (t) send('/auth/v1/logout', 'POST', { refresh_token: t.refresh }).catch(() => {});
   });
 
@@ -146,8 +152,18 @@
     if (!tokens) return show('login');
     try { await openReminders(); } catch (e) { if (e.message !== 'expired') fail(UNAVAILABLE); }
   }
-  $('open-account').addEventListener('click', open);
-  $('open-remind').addEventListener('click', open);
+  $('open-account').addEventListener('click', () => { after = null; open(); });
+  $('open-remind').addEventListener('click', () => { after = null; open(); });
+  // Pour les autres écrans : exécute `action` une fois connecté (tout de suite si c'est déjà le cas).
+  window.Account = {
+    api,
+    require(action) {
+      if (tokens) return action();
+      after = action;
+      if (!dialog.open) dialog.showModal();
+      show('login');
+    },
+  };
   $('close-account').addEventListener('click', () => dialog.close());
   for (const b of dialog.querySelectorAll('[data-view]')) b.addEventListener('click', () => show(b.dataset.view));
 })();

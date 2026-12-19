@@ -122,3 +122,31 @@ def deadlines(today: date) -> list[tuple[str, str]]:
         annual = date(today.year + 1, 5, 30)
     return [("TVA, ITS, CNPS et taxe du régime (le 15 du mois suivant)", date(y, m, 15).isoformat()),
             ("Déclaration annuelle et bilan (30 juin si audit)", annual.isoformat())]
+
+
+def monthly(regime: str, activity: str | None, turnover: int, vat_collected: int, vat_deductible: int, vat_credit: int, employees: list[dict]) -> dict:
+    """La déclaration d'un mois : seuls les impôts mensuels du régime, plus les salaires. L'IS (RSI/RNI) est trimestriel et annuel."""
+    dgi: list[tuple[str, int]] = []
+    carried = 0
+    if regime in ACTIVITY_RATES:
+        rate = ACTIVITY_RATES[regime].get(activity or "")
+        if rate is None:
+            raise ValueError("activity")
+        dgi.append((f"Taxe du régime {regime} ({rate * 100:g} % du chiffre d'affaires du mois)", _r(turnover * rate)))
+    else:
+        balance = vat_collected - vat_deductible - vat_credit
+        dgi.append(("TVA à payer", max(balance, 0)))
+        carried = max(-balance, 0)
+    slips = [payroll(e["gross"], e["bonus"], e["benefit"], e["transport"], e["city"], e["parts"]) for e in employees]
+
+    def total_of(key: str) -> int:
+        return sum(x[key] for x in slips)
+
+    social: list[tuple[str, int]] = []
+    if slips:
+        dgi.append(("ITS retenu sur les salaires", total_of("its")))
+        social = [("CNPS, part salariale", total_of("cnps_employee")), ("CNPS, part patronale", total_of("cnps_employer")),
+                  ("CMU, part salariale", total_of("cmu_employee")), ("CMU, part patronale", total_of("cmu_employer"))]
+    total_dgi, total_social = sum(v for _, v in dgi), sum(v for _, v in social)
+    return {"regime": regime, "dgi": dgi, "social": social, "total_dgi": total_dgi, "total_social": total_social, "total": total_dgi + total_social,
+            "vat_credit_forward": carried, "net_salaries": total_of("net")}

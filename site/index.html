@@ -12,6 +12,7 @@
 <script src="calc.js" defer></script>
 <script src="app.js" defer></script>
 <script src="account.js" defer></script>
+<script src="decl.js" defer></script>
 </head>
 <body>
 <header class="top">
@@ -19,7 +20,12 @@
   <button type="button" class="ghost" id="open-account">Mes rappels</button>
 </header>
 
-<main>
+<nav class="modes" aria-label="Que voulez-vous faire ?">
+  <button type="button" id="mode-calc" aria-current="page">Calculateur</button>
+  <button type="button" id="mode-decl">Ma déclaration du mois</button>
+</nav>
+
+<main id="calculator">
   <div class="intro">
     <h1>Combien devez-vous à la DGI ?</h1>
     <p>Essayez tout de suite, sans compte. Le calcul se fait sur votre appareil : aucun montant n’est envoyé.</p>
@@ -42,6 +48,26 @@
       <button type="button" class="remind" id="open-remind">Me le rappeler sur WhatsApp</button>
       <button type="button" class="print" id="print">Imprimer ou enregistrer en PDF</button>
       <p class="note">Estimation indicative, à faire valider avant toute déclaration.</p>
+    </aside>
+  </div>
+</main>
+
+<main id="declaration" hidden>
+  <div class="intro">
+    <h1>Votre déclaration du mois</h1>
+    <p>Quatre étapes, sans compte. Le compte n’est demandé que pour enregistrer.</p>
+  </div>
+  <ol class="steps" id="steps"></ol>
+  <div class="workspace">
+    <form class="panel" id="decl-form" novalidate></form>
+    <aside class="avis" aria-labelledby="decl-avis-title">
+      <div class="avis-head"><h2 id="decl-avis-title">À payer ce mois</h2></div>
+      <div aria-live="polite">
+        <p class="total"><span class="total-label" id="decl-label"></span><span class="total-amount" id="decl-total"></span></p>
+        <p class="sub" id="decl-sub"></p>
+        <div id="decl-lines"></div>
+      </div>
+      <p class="note">Estimation à valider. dani ne transmet rien à la DGI : vous déclarez sur e-impots.</p>
     </aside>
   </div>
 </main>

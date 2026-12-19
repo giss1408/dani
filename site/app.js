@@ -206,6 +206,6 @@ function open_(id, focus = false) {
 $('calc-form').addEventListener('submit', (e) => e.preventDefault());
 $('print').addEventListener('click', () => window.print());
 // Sur mobile, le total reste visible tant que l'avis est hors de l'écran.
-new IntersectionObserver(([e]) => $('peek').classList.toggle('gone', e.isIntersecting)).observe($('total'));
+new IntersectionObserver(([e]) => $('peek').classList.toggle('gone', e.isIntersecting || $('calculator').hidden)).observe($('total'));
 
 open_('company');

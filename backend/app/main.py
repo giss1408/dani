@@ -11,7 +11,7 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.db import SessionLocal
 from app.errors import install_error_handlers
-from app.routers import calc, reminders, webhooks
+from app.routers import calc, company, reminders, webhooks
 from app.services import reminders as reminder_service
 
 
@@ -30,12 +30,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     s = get_settings()
-    app = FastAPI(lifespan=lifespan, title="dani API", version="0.2.0", docs_url=None if s.env == "prod" else "/docs", redoc_url=None, openapi_url=None if s.env == "prod" else "/openapi.json")
+    app = FastAPI(lifespan=lifespan, title="dani API", version="0.3.0", docs_url=None if s.env == "prod" else "/docs", redoc_url=None, openapi_url=None if s.env == "prod" else "/openapi.json")
     install_security_headers(app, prod=s.env == "prod")
     install_observability(app, "dani", metrics_token=s.metrics_token or None)
     install_error_handlers(app)
     app.include_router(health_router({"db": _check_db}))
-    for r in (calc.router, reminders.router, webhooks.router):
+    for r in (calc.router, company.router, reminders.router, webhooks.router):
         app.include_router(r)
     return app
 

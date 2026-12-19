@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from app import security
 from app.config import get_settings
 from app.db import SessionLocal, engine
-from app.models import ReminderLog, Subscription
+from app.models import Company, Declaration, ReminderLog, Subscription
 from app.services import whatsapp
 
 log = logging.getLogger("dani.reminders")
@@ -63,6 +63,13 @@ async def erase(db, user_id) -> None:
     await db.execute(delete(Subscription).where(Subscription.user_id == user_id))
 
 
+async def erase_all(db, user_id) -> None:
+    """Everything dani keeps about one person (closed account)."""
+    await erase(db, user_id)
+    await db.execute(delete(Declaration).where(Declaration.user_id == user_id))
+    await db.execute(delete(Company).where(Company.user_id == user_id))
+
+
 async def _send_one(user_id, phone_enc: bytes, kind: str, due: date) -> bool:
     async with SessionLocal() as db:
         entry = ReminderLog(user_id=user_id, kind=kind, due_date=due, status="sending")  # claim first: never twice
@@ -99,7 +106,7 @@ async def tick(now: datetime | None = None) -> int:
         active = await account_active(sub.user_id)
         if active is False:  # account switched off or deleted at auth: forget the number
             async with SessionLocal() as db:
-                await erase(db, sub.user_id)
+                await erase_all(db, sub.user_id)
                 await db.commit()
         if not active:
             continue

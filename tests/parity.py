@@ -24,7 +24,17 @@ for i in range(400):
     cases.append(["payroll", pay])
     expected.append(tax.payroll(*pay)["net"])
 
-js = "const T=require(process.argv[1]);const c=JSON.parse(require('fs').readFileSync(0));console.log(JSON.stringify(c.map(([f,a])=>{const r=T[f](...a);return f==='payroll'?r.net:r.total})))"
+for i in range(200):
+    regime = random.choice(list(tax.REGIMES))
+    act = random.choice(list(tax.ACTIVITY_RATES[regime])) if regime in tax.ACTIVITY_RATES else None
+    money = [random.randrange(0, 90_000_000) for _ in range(4)]
+    staff = [{"gross": random.randrange(0, 5_000_000), "bonus": random.randrange(0, 100_000), "benefit": 0, "transport": random.randrange(0, 60_000),
+              "city": random.choice(list(tax.TRANSPORT_LIMITS)), "parts": random.choice(list(tax.RICF))} for _ in range(random.randrange(0, 4))]
+    r = tax.monthly(regime, act, *money, staff)
+    cases.append(["monthly", [dict(regime=regime, activity=act, turnover=money[0], vatCollected=money[1], vatDeductible=money[2], vatCredit=money[3], employees=staff)]])
+    expected.append(r["total"] * 1000 + r["vat_credit_forward"] % 1000)
+
+js = "const T=require(process.argv[1]);const c=JSON.parse(require('fs').readFileSync(0));console.log(JSON.stringify(c.map(([f,a])=>{const r=T[f](...a);return f==='payroll'?r.net:f==='monthly'?r.total*1000+r.creditForward%1000:r.total})))"
 out = json.loads(subprocess.run(["node", "-e", js, str(ROOT / "site" / "calc.js")], input=json.dumps(cases), capture_output=True, text=True, check=True).stdout)
 bad = [(c, e, o) for c, e, o in zip(cases, expected, out) if e != o]
 print(f"{len(cases)} cases, {len(bad)} differences")

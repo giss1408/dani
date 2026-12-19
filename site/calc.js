@@ -79,6 +79,29 @@ const Tax = (() => {
     return [['TVA, ITS, CNPS et taxe du régime', monthly], ['Déclaration annuelle et bilan (30 juin si audit)', annual]];
   }
 
-  return { REGIMES, ACTIVITIES, regimeOf, company, vat, progressive, payroll, property, deadlines };
+  // La déclaration d'un mois (miroir de tax.monthly).
+  function monthly({ regime, activity, turnover, vatCollected, vatDeductible, vatCredit, employees }) {
+    const dgi = [];
+    let creditForward = 0;
+    if (ACTIVITIES[regime]) {
+      const [, , rate] = ACTIVITIES[regime].find((a) => a[0] === activity) ?? ACTIVITIES[regime][0];
+      dgi.push([`Taxe du régime ${regime} (${(rate * 100).toLocaleString('fr-FR')} % du chiffre d’affaires du mois)`, r(turnover * rate)]);
+    } else {
+      const balance = vatCollected - vatDeductible - vatCredit;
+      dgi.push(['TVA à payer', Math.max(balance, 0)]);
+      creditForward = Math.max(-balance, 0);
+    }
+    const slips = employees.map((e) => payroll(e.gross, e.bonus, e.benefit, e.transport, e.city, e.parts));
+    const sum = (key) => slips.reduce((a, s) => a + s[key], 0);
+    let social = [];
+    if (slips.length) {
+      dgi.push(['ITS retenu sur les salaires', sum('its')]);
+      social = [['CNPS, part salariale', sum('cnpsEmployee')], ['CNPS, part patronale', sum('cnpsEmployer')], ['CMU, part salariale', sum('cmuEmployee')], ['CMU, part patronale', sum('cmuEmployer')]];
+    }
+    const totalDgi = dgi.reduce((a, l) => a + l[1], 0), totalSocial = social.reduce((a, l) => a + l[1], 0);
+    return { dgi, social, totalDgi, totalSocial, total: totalDgi + totalSocial, creditForward, netSalaries: sum('net') };
+  }
+
+  return { monthly, REGIMES, ACTIVITIES, regimeOf, company, vat, progressive, payroll, property, deadlines };
 })();
 if (typeof module !== 'undefined') module.exports = Tax;

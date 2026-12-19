@@ -90,11 +90,28 @@ dialog .check input{flex:none;margin-top:.1rem}
 .close{background:none;border:0;font-size:1.6rem;line-height:1;width:2.75rem;height:2.75rem}
 fieldset{border:0;margin:0;padding:0;display:grid;gap:.7rem}
 legend{font-weight:600;margin-bottom:.6rem}
-.link{background:none;border:0;padding:.3rem 0;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.link{justify-self:start;background:none;border:0;padding:.3rem 0;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 .danger{color:var(--red)}
 .state{margin:0;background:var(--gold-soft);border-radius:.6rem;padding:.7rem .9rem}
 .state:empty{display:none}
 dialog .error{margin-top:1rem}
+dialog .link{justify-self:center}
+.panel .error:empty{display:none}
+
+.modes{max-width:1120px;margin:1rem auto 0;padding-inline:1.25rem;display:flex;gap:1.5rem;border-bottom:1.5px solid var(--line)}
+.modes button{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1.5px;padding:.6rem 0;min-height:2.75rem;font-weight:600;color:var(--ink-2)}
+.modes button[aria-current]{color:var(--ink);border-bottom-color:var(--gold)}
+.steps{display:flex;gap:.4rem;list-style:none;padding:0;margin:0 0 1rem;counter-reset:step}
+.steps li{flex:1;counter-increment:step;border-top:4px solid var(--line);padding-top:.4rem;font-size:.85rem;color:var(--ink-2)}
+.steps li::before{content:counter(step) ". "}
+.steps li.done{border-top-color:var(--teal)}
+.steps li[aria-current]{border-top-color:var(--gold);color:var(--ink);font-weight:700}
+.person{border:1px solid var(--line);border-radius:.8rem;padding:1rem;display:grid;gap:.8rem}
+.nav{display:flex;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+.nav .primary{margin-left:auto}
+.history{list-style:none;margin:0;padding:0}
+.history li{display:flex;justify-content:space-between;gap:1rem;padding:.4rem 0;border-bottom:1px solid var(--line);font-size:.92rem}
+.avis h3{font-size:.95rem;color:#fff;margin:1rem 0 .2rem}
 
 @media (max-width:820px){
   .workspace,.row{grid-template-columns:minmax(0,1fr)}
@@ -112,7 +129,7 @@ dialog .error{margin-top:1rem}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 @media print{
   body{background:#fff}
-  .top button,.intro p,[role=tablist],.panel,.print,.remind,.peek,.badge{display:none!important}
+  .top button,.modes,.steps,.intro p,[role=tablist],.panel,.print,.remind,.peek,.badge{display:none!important}
   .workspace{display:block}
   .avis{position:static;background:#fff;color:#000;border:1px solid #000}
   .avis *{color:#000!important}

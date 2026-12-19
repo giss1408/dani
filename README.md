@@ -6,7 +6,7 @@ Produit de **regisse-platform** : connexion par le service `auth` (SSO), API Fas
 
 | Dossier | Rôle |
 |---|---|
-| `backend/` | API `/v1/*`, rappels WhatsApp, jetons `auth` vérifiés localement (app `taxpayer`, audience `dani`) |
+| `backend/` | API `/v1/*`, déclarations, rappels WhatsApp, jetons `auth` vérifiés localement (app `taxpayer`, audience `dani`) |
 | `site/` | Interface statique (CSP stricte, pas de script ni style en ligne, jeton en mémoire seulement) |
 | `deploy/` | Route Caddy `dani.<domaine>` : site, `/api/v1/*`, et la connexion `/auth/v1/*` (liste blanche) |
 
@@ -20,13 +20,23 @@ Produit de **regisse-platform** : connexion par le service `auth` (SSO), API Fas
 ## Rappels WhatsApp
 
 - Gratuit et sans compte pour le calcul ; un compte seulement pour les rappels. Le code d'activation est envoyé par l'équipe (file d'attente d'`auth`).
-- Données gardées : numéro vérifié (chiffré AES-256-GCM), échéances choisies, date du consentement, journal des envois sans numéro.
+- Données gardées pour les rappels : numéro vérifié (chiffré AES-256-GCM), échéances choisies, date du consentement, journal des envois sans numéro.
   Effacées par « Arrêter les rappels », par une réponse STOP, ou quand le compte est fermé (constaté avant l'envoi suivant).
 - Un seul message par personne, échéance et date ; entre 8 h et 18 h (Abidjan) ; 3 ou 7 jours avant.
 - **Aucun message ne part tant que `DANI_WA_MODE=log`.** Pour `live` : faire approuver par Meta le modèle `dani_rappel_echeance`
   (catégorie Utilitaire, `fr`) : « Rappel dani : {{1}} à régler avant le {{2}}. Répondez STOP pour ne plus recevoir ces messages. »,
   puis déclarer le webhook `https://dani-api.<domaine>/webhooks/whatsapp`.
 - Meta n'accepte qu'une adresse de webhook par application : scolaris en utilise déjà une. Il faut une application Meta propre à dani, ou un aiguilleur.
+
+## Déclaration du mois
+
+Quatre étapes (entreprise, ventes, salariés, récapitulatif), utilisables sans compte ; la connexion n'est demandée que pour enregistrer.
+
+- Mensuel seulement : taxe du régime (TCE/TEE/RME) ou TVA avec report du crédit (RSI/RNI), ITS, CNPS et CMU. L'IS (acomptes, annuel) n'y est pas.
+- **dani ne transmet rien** à la DGI ni à la CNPS : la personne reporte les montants sur e-impots. Le PDF n'est pas un formulaire officiel.
+- Entreprise, salariés et déclarations sont chiffrés en base (AES-256-GCM) ; les totaux enregistrés sont recalculés par le serveur.
+  Effacement par le bouton du récapitulatif. Une entreprise par compte.
+- Limite : si un compte est fermé dans `auth` sans rappel actif, ses données dani ne sont pas effacées automatiquement.
 
 ## Sécurité
 

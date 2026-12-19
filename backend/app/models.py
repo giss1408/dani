@@ -34,3 +34,24 @@ class ReminderLog(Base):
     status: Mapped[str] = mapped_column(String(16))  # sending | sent | failed
     provider_id: Mapped[str | None] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Company(Base):
+    """One company per account. The whole profile (NCC, RCCM, employees' names and pay) is one encrypted document."""
+
+    __tablename__ = "companies"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    data_enc: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Declaration(Base):
+    """One month of one account: what was entered and what was computed, encrypted."""
+
+    __tablename__ = "declarations"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    period: Mapped[str] = mapped_column(String(7), primary_key=True)  # YYYY-MM
+    data_enc: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
